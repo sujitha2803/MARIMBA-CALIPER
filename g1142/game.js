@@ -14,8 +14,12 @@
     startLabel: document.getElementById('startLabel'),
     best: document.getElementById('bestScore')
   };
-  const W = canvas.width;
-  const H = canvas.height;
+  const LOGICAL_WIDTH = canvas.width;
+  const LOGICAL_HEIGHT = canvas.height;
+  const W = 1200;
+  const H = 570;
+  const SCALE_X = LOGICAL_WIDTH / W;
+  const SCALE_Y = LOGICAL_HEIGHT / H;
   const gateX = 565;
   const minOpening = 2.2;
   const maxOpening = 4.8;
@@ -542,6 +546,7 @@
   }
 
   function draw() {
+    ctx.setTransform(SCALE_X, 0, 0, SCALE_Y, 0, 0);
     drawBackground();
     drawStatus();
     drawTrack();
@@ -551,6 +556,31 @@
     drawMessage();
     drawSparks();
     drawOverlay();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function mapPointerToLogical(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: clamp((clientX - rect.left) * LOGICAL_WIDTH / rect.width, 0, LOGICAL_WIDTH),
+      y: clamp((clientY - rect.top) * LOGICAL_HEIGHT / rect.height, 0, LOGICAL_HEIGHT)
+    };
+  }
+
+  function handleCanvasPointer(event) {
+    if (event.button !== 0 || state.mode !== 'running') return;
+    event.preventDefault();
+    const point = mapPointerToLogical(event.clientX, event.clientY);
+    const x = point.x / SCALE_X;
+    const y = point.y / SCALE_Y;
+
+    if (y >= 430) {
+      balance(x < 596 ? -1 : 1);
+    } else if (Math.abs(x - gateX) <= 56 && y >= 254 && y <= 381) {
+      sortPart();
+    } else {
+      changeOpening(x < gateX ? -1 : 1);
+    }
   }
 
   function frame(timestamp) {
@@ -566,6 +596,7 @@
   document.getElementById('balanceLeft').addEventListener('click', () => balance(-1));
   document.getElementById('balanceRight').addEventListener('click', () => balance(1));
   document.getElementById('sortButton').addEventListener('click', sortPart);
+  canvas.addEventListener('pointerdown', handleCanvasPointer);
   ui.start.addEventListener('click', startGame);
   document.addEventListener('keydown', (event) => {
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) event.preventDefault();

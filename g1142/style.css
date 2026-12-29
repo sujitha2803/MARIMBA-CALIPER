@@ -46,8 +46,8 @@ h1 em { color: #d6bb84; font-family: 'Playfair Display', Georgia, serif; font-we
 .intro-note { margin: 0 1px 2px 20px; color: #9da99c; font-size: 11px; line-height: 1.65; text-align: right; }
 
 .game-frame { display: grid; grid-template-columns: minmax(0, 1fr) 248px; overflow: hidden; border: 1px solid rgba(219, 226, 205, .18); border-radius: 9px; background: #18231f; box-shadow: 0 22px 65px rgba(0, 0, 0, .22); }
-.canvas-wrap { position: relative; min-width: 0; min-height: 0; background: #17231e; }
-canvas { display: block; width: 100%; aspect-ratio: 1200 / 570; }
+.canvas-wrap { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; background: #17231e; }
+canvas { display: block; width: min(100%, 960px); aspect-ratio: 16 / 9; height: auto; touch-action: manipulation; }
 .canvas-label { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; color: rgba(226, 233, 213, .48); font-size: 8px; pointer-events: none; }
 
 .control-deck { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: linear-gradient(160deg, #1d2b25, #17221f 70%); }
@@ -126,7 +126,11 @@ kbd { display: inline-grid; min-width: 18px; height: 18px; place-items: center; 
   .shell { padding-top: 12px; }
   .topbar { height: 42px; padding-bottom: 11px; }
   .intro { padding: 14px 0 10px; }
-  canvas { aspect-ratio: 1200 / 500; }
+  canvas { width: min(100%, 960px, max(280px, calc(177.7778vh - 391.111px))); }
   .helpbar { min-height: 36px; padding-top: 6px; padding-bottom: 6px; }
   .footer-line { padding-top: 8px; }
+}
+
+@media (max-height: 780px) and (max-width: 800px) {
+  canvas { width: min(100%, 960px, max(280px, calc(177.7778vh - 791.111px))); }
 }
