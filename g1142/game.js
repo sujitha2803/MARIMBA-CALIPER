@@ -613,9 +613,9 @@
     ctx.letterSpacing = '1.5px';
     ctx.textAlign = 'center';
     ctx.fillText('CLAMP GATE', gateX, 402);
-    ctx.fillStyle = state.calibration && state.calibration.inTolerance ? '#d3e67e' : '#b3cdb3';
-    ctx.font = '8px "DM Mono", monospace';
     const interval = state.part ? measurePart(state.part) : null;
+    ctx.fillStyle = interval && interval.inTolerance ? '#d3e67e' : '#b3cdb3';
+    ctx.font = '8px "DM Mono", monospace';
     const rangeLabel = interval
       ? `ACCEPT ${interval.lower.toFixed(2)}–${interval.upper.toFixed(2)} mm`
       : `TOLERANCE ± ${tolerance.toFixed(2)} mm`;
