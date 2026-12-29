@@ -29,14 +29,23 @@ Gate clicks were made at reference canvas coordinates `(565, 280)` after mapping
 
 Level 2 adds `constraints.requireCenteredPayloadAtClamp` independently of the width tolerance and dampener timing. It is not set for Level 1. A calibrated clamp with a drifting payload is blocked only in Level 2; the player must counterbalance before sorting.
 
+The Level 2 dampener cycle repeats every 3.2 seconds: warning from 0.20–0.85 s, active surge from 0.85–1.35 s, and recovery from 1.35–2.10 s. The canvas status, segmented cycle bar, dampener lights, and footer identify each phase. Jaw changes add 0.24 sway during warning/off-beat, 0.42 during the active surge, and 0.075 during recovery.
+
 | Rule check | Input | Observed result |
 | --- | --- | --- |
 | Level 1 remains unchanged | Tune the first tine to 3.65 mm, let the balance drift, then clamp | Progress advances to 1/2. |
 | Level 2 old tactic | Tune the first network tine to 3.35 mm, leave the beam drifting, then clamp | Width is in range (3.29–3.41 mm), but progress stays 0/3; center the payload before clamping. |
 
+| Hazard timing check | Input | Observed result |
+| --- | --- | --- |
+| Just before | At 0.70 s, decrease one step | Visible warning reports surge in 0.1 s; opening 3.45 mm; balance marker 44.55% after 160 ms. |
+| During | Restart and decrease at 1.00 s | Active-surge warning; opening 3.45 mm; marker 40.45% after 160 ms. |
+| Recovery | Restart and decrease at 1.55 s | Recovery-window status; opening 3.45 mm; marker 48.30% after 160 ms. |
+| Restart | Press `R` after the recovery test | Opening 3.50 mm; elapsed 00:00; progress 0/3; Level 2 start button restored. |
+
 | Stage | Input | Observed result |
 | --- | --- | --- |
-| 1 · 3.35 mm | Wait for the first dampener seat, decrease the opening three steps, counterbalance right as the beam drifts, then clamp when centered | Accepted within 3.29–3.41 mm; progress 1/3. |
+| 1 · 3.35 mm | Wait for the recovery window, decrease the opening three steps, counterbalance right as the beam drifts, then clamp when centered | Accepted within 3.29–3.41 mm; progress 1/3. |
 | 2 · 4.10 mm | Hold `D` to 4.05 mm; counterbalance against the displayed beam drift and clamp during the centered gate window | Accepted within 4.04–4.16 mm; progress 2/3. |
 | 3 · 3.55 mm | Hold `A` to 3.60 mm; counterbalance against the displayed beam drift and clamp during the centered gate window | Accepted within 3.49–3.61 mm; progress 3/3; `Level 2 complete.` appears. Elapsed reads 00:11. |
 
