@@ -37,13 +37,30 @@
   const H = 570;
   const SCALE_X = LOGICAL_WIDTH / W;
   const SCALE_Y = LOGICAL_HEIGHT / H;
+  function generateLevel1Stages() {
+    const easy = [
+      { widthMm: 3.20, noteIndex: 0 },
+      { widthMm: 3.65, noteIndex: 1 },
+      { widthMm: 4.10, noteIndex: 2 }
+    ];
+    const medium = [2.85, 3.45, 3.90, 4.35].map((base, idx) => {
+      const jitter = (Math.floor(Math.random() * 3) - 1) * 0.05;
+      return { widthMm: Number((base + jitter).toFixed(2)), noteIndex: (idx + 1) % 4 };
+    });
+    const close = [3.55, 3.70, 3.85].map((base, idx) => {
+      const jitter = (Math.floor(Math.random() * 3) - 1) * 0.05;
+      return { widthMm: Number((base + jitter).toFixed(2)), noteIndex: (idx + 2) % 4 };
+    });
+    return [...easy, ...medium, ...close];
+  }
+
   const gateX = 565;
   const levelConfigs = [
     {
       id: 1,
       editionLabel: 'INTRODUCTION',
       editionNumber: '01',
-      name: 'LEVEL 1 · TWO-STAGE SORT',
+      name: "LEVEL 1 · THE BEGINNER'S PERCUSSION AMPHITHEATER",
       canvasName: 'TUTORIAL CHAMBER',
       bowlName: 'THE LOWER BOWL · 01',
       footName: 'Level 1',
@@ -73,10 +90,7 @@
         driftingPayloadTilt: 0.12,
         incomingPartSpeed: 126
       },
-      stages: [
-        { widthMm: 3.65, noteIndex: 0 },
-        { widthMm: 3.90, noteIndex: 2 }
-      ]
+      stages: generateLevel1Stages()
     },
     {
       id: 2,
