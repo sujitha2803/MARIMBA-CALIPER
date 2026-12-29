@@ -26,6 +26,7 @@
   const maxOpening = 4.8;
   const step = 0.05;
   const tolerance = 0.06;
+  const stageCount = 2;
   const sceneObjects = {
     vernier: {
       position: { x: gateX, y: 332 },
@@ -79,6 +80,7 @@
     score: 0,
     combo: 0,
     total: 0,
+    stage: 0,
     part: null,
     calibration: null,
     completedPart: null,
@@ -133,7 +135,7 @@
   }
 
   function makePart() {
-    const firstTine = state.tutorialHint && state.total === 0;
+    const firstTine = state.stage === 0;
     let noteIndex = firstTine ? sceneObjects.feeder.resetValue.noteIndex : Math.floor(Math.random() * notes.length);
     if (noteIndex === state.lastNote) noteIndex = (noteIndex + 1) % notes.length;
     state.lastNote = noteIndex;
@@ -171,6 +173,34 @@
     };
   }
 
+  function getPartBounds(part) {
+    const pulse = part.state === 'completed' ? 0 : Math.sin(state.elapsed * 5 + part.shape.wobble) * 2;
+    const width = part.shape.widthMm * part.shape.widthScale;
+    const centerY = part.position.y + pulse;
+    return {
+      left: part.position.x - width / 2,
+      right: part.position.x + width / 2,
+      top: centerY - part.shape.height / 2,
+      bottom: centerY + part.shape.height / 2
+    };
+  }
+
+  function pointInBounds(x, y, bounds) {
+    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
+  }
+
+  function pointOnBeam(x, y) {
+    const beam = sceneObjects.beam;
+    const offsetX = x - beam.position.x;
+    const offsetY = y - beam.position.y;
+    const cosine = Math.cos(state.tilt);
+    const sine = Math.sin(state.tilt);
+    const localX = offsetX * cosine + offsetY * sine;
+    const localY = -offsetX * sine + offsetY * cosine;
+    return Math.abs(localX) <= beam.shape.width / 2
+      && Math.abs(localY) <= beam.shape.height / 2;
+  }
+
   function resetScene() {
     clearHeldInputs();
     state.mode = 'ready';
@@ -181,6 +211,7 @@
     state.score = 0;
     state.combo = 0;
     state.total = 0;
+    state.stage = 0;
     state.part = null;
     state.calibration = null;
     state.completedPart = null;
@@ -256,6 +287,7 @@
       say('No tine at the gate yet.', 1.3);
       return;
     }
+    if (state.part.state !== 'idle' && state.part.state !== 'selected') return;
     if (Math.abs(state.part.position.x - gateX) > 102) {
       say(state.part.position.x > gateX ? 'Hold — let the tine reach the gate.' : 'Too late — the tine passed the gate.', 1.25);
       return;
@@ -287,10 +319,16 @@
         state.tutorialHint = false;
         ui.firstHint.classList.add('is-dismissed');
       }
+      state.stage += 1;
       if (state.score > state.best) {
         state.best = state.score;
         localStorage.setItem('g1142-best-score', String(state.best));
         ui.best.textContent = String(state.best).padStart(4, '0');
+      }
+      if (state.stage >= stageCount) {
+        state.mode = 'complete';
+        ui.startLabel.textContent = 'REPLAY LESSON';
+        ui.firstHint.classList.add('is-dismissed');
       }
     } else {
       state.combo = 0;
@@ -517,7 +555,10 @@
     ctx.fillText(String(state.score).padStart(4, '0'), 871, 91);
     ctx.fillStyle = '#b1c6b5';
     ctx.font = '10px "DM Mono", monospace';
-    ctx.fillText(`RUN ${String(state.total + (state.part ? 1 : 0)).padStart(2, '0')}`, 1067, 90);
+    const stageLabel = state.mode === 'complete'
+      ? 'COMPLETE'
+      : `STAGE ${state.stage + 1}/${stageCount}`;
+    ctx.fillText(stageLabel, 1067, 90);
 
     roundedRect(360, 48, 450, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
     ctx.textAlign = 'center';
@@ -638,10 +679,10 @@
     if (!part) return;
     const completed = part.state === 'completed';
     const selected = part.state === 'selected';
-    const pulse = completed ? 0 : Math.sin(state.elapsed * 5 + part.shape.wobble) * 2;
     const x = part.position.x;
-    const y = part.position.y + pulse;
-    const scaledWidth = part.shape.widthMm * part.shape.widthScale;
+    const bounds = getPartBounds(part);
+    const y = (bounds.top + bounds.bottom) / 2;
+    const scaledWidth = bounds.right - bounds.left;
     const body = completed
       ? part.shape.result === 'accepted' ? ['#d7f0a3', '#78be8c', '#397e69'] : ['#ffc2a3', '#d67c62', '#874b43']
       : selected ? ['#d6f5dd', '#72c7ba', '#347d78'] : ['#ffe2a0', '#d69a4c', '#8a5734'];
@@ -844,17 +885,24 @@
     ctx.fillStyle = 'rgba(9, 17, 18, .64)';
     roundedRect(266, 128, 668, 112, 7, 'rgba(9, 17, 18, .72)', 'rgba(183, 208, 171, .26)');
     ctx.textAlign = 'center';
+    const complete = state.mode === 'complete';
     ctx.fillStyle = '#d8e995';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '2px';
-    ctx.fillText('PERCUSSION AMPHITHEATER  ·  LESSON 01', W / 2, 158);
+    ctx.fillText(complete ? 'PERCUSSION AMPHITHEATER  ·  BOTH STAGES CLEAR' : 'PERCUSSION AMPHITHEATER  ·  LESSON 01', W / 2, 158);
     ctx.fillStyle = '#f1ebd6';
     ctx.font = '500 26px "Playfair Display", Georgia, serif';
     ctx.letterSpacing = '0px';
-    ctx.fillText('Calibrate the two-node vernier', W / 2, 194);
+    ctx.fillText(complete ? 'The resonance is found' : 'Calibrate the two-node vernier', W / 2, 194);
     ctx.fillStyle = '#c1d0c0';
     ctx.font = '10px "DM Sans", sans-serif';
-    ctx.fillText('First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm', W / 2, 220);
+    ctx.fillText(
+      complete
+        ? `2 / 2 stages sorted  ·  ${state.score} points  ·  Replay to try again`
+        : 'First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm',
+      W / 2,
+      220
+    );
     ctx.restore();
   }
 
@@ -888,17 +936,21 @@
     const x = point.x / SCALE_X;
     const y = point.y / SCALE_Y;
 
-    if (y >= 430) {
-      balance(x < 596 ? -1 : 1);
-    } else if (Math.abs(x - sceneObjects.gate.position.x) <= sceneObjects.gate.shape.width / 2
-      && Math.abs(y - sceneObjects.gate.position.y) <= sceneObjects.gate.shape.height / 2) {
-      sortPart();
-    } else if (state.part
-      && Math.abs(x - state.part.position.x) <= state.part.shape.widthMm * state.part.shape.widthScale / 2 + 8
-      && Math.abs(y - state.part.position.y) <= state.part.shape.height) {
+    if (state.part
+      && (state.part.state === 'idle' || state.part.state === 'selected')
+      && pointInBounds(x, y, getPartBounds(state.part))) {
       state.part.state = 'selected';
       sceneObjects.feeder.state = 'selected';
       say(`TINE SELECTED  ·  ${state.part.shape.widthMm.toFixed(2)} mm`, 1.25);
+    } else if (pointInBounds(x, y, {
+      left: sceneObjects.gate.position.x - sceneObjects.gate.shape.width / 2,
+      right: sceneObjects.gate.position.x + sceneObjects.gate.shape.width / 2,
+      top: 260,
+      bottom: 260 + sceneObjects.gate.shape.height
+    })) {
+      sortPart();
+    } else if (pointOnBeam(x, y)) {
+      balance(x < sceneObjects.beam.position.x ? -1 : 1);
     } else {
       beginHeldAdjustment(`pointer:${event.pointerId}`, x < gateX ? -1 : 1);
     }
