@@ -18,7 +18,13 @@
     levelProgressBar: document.getElementById('levelProgressBar'),
     levelProgressText: document.getElementById('levelProgressText'),
     levelElapsed: document.getElementById('levelElapsed'),
-    levelResult: document.getElementById('levelResult')
+    levelResult: document.getElementById('levelResult'),
+    levelName: document.getElementById('levelName'),
+    canvasLevelName: document.getElementById('canvasLevelName'),
+    canvasBowlName: document.getElementById('canvasBowlName'),
+    levelFootName: document.getElementById('levelFootName'),
+    levelFootNote: document.getElementById('levelFootNote'),
+    nextLevel: document.getElementById('nextLevelButton')
   };
   const LOGICAL_WIDTH = canvas.width;
   const LOGICAL_HEIGHT = canvas.height;
@@ -31,12 +37,54 @@
   const maxOpening = 4.8;
   const step = 0.05;
   const tolerance = 0.06;
-  const dampenersEnabled = false;
-  const lessonStages = [
-    { widthMm: 3.65, noteIndex: 0 },
-    { widthMm: 3.90, noteIndex: 2 }
+  const levelConfigs = [
+    {
+      id: 1,
+      name: 'LEVEL 1 · TWO-STAGE SORT',
+      canvasName: 'TUTORIAL CHAMBER',
+      bowlName: 'THE LOWER BOWL · 01',
+      footName: 'Level 1',
+      footNote: ' · acoustic dampeners inactive; no countdown.',
+      startLabel: 'START TRIAL',
+      introTitle: 'Calibrate the two-node vernier',
+      introText: 'First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm',
+      completionTitle: 'The resonance is found',
+      initialOpening: 3.5,
+      showFirstHint: true,
+      nodeCount: 2,
+      dampenersEnabled: false,
+      dampenerCycle: { phase: 0, period: 5.2, seatStart: 1, seatLength: 1.15 },
+      partSpeed: 126,
+      stages: [
+        { widthMm: 3.65, noteIndex: 0 },
+        { widthMm: 3.90, noteIndex: 2 }
+      ]
+    },
+    {
+      id: 2,
+      name: 'LEVEL 2 · FOUR-NODE NETWORK',
+      canvasName: 'ADVANCED NETWORK',
+      bowlName: 'THE UPPER BOWL · 02',
+      footName: 'Level 2',
+      footNote: ' · active dampeners; reposition quickly between off-beats.',
+      startLabel: 'START LEVEL 2',
+      introTitle: 'Read the four-node network',
+      introText: 'Three incoming tines  ·  tune rapidly during each dampener seat.',
+      completionTitle: 'The network is in tune',
+      initialOpening: 3.5,
+      showFirstHint: true,
+      nodeCount: 4,
+      dampenersEnabled: true,
+      dampenerCycle: { phase: 0, period: 3.2, seatStart: 0.72, seatLength: 0.46 },
+      partSpeed: 158,
+      stages: [
+        { widthMm: 3.35, noteIndex: 1 },
+        { widthMm: 4.10, noteIndex: 4 },
+        { widthMm: 3.55, noteIndex: 3 }
+      ]
+    }
   ];
-  const stageCount = lessonStages.length;
+  let currentLevel = levelConfigs[0];
   const sceneObjects = {
     vernier: {
       position: { x: gateX, y: 332 },
@@ -118,8 +166,12 @@
     return Math.round(value / step) * step;
   }
 
+  function getStageCount() {
+    return currentLevel.stages.length;
+  }
+
   function dampenerSeated() {
-    const cycle = sceneObjects.dampeners.resetValue;
+    const cycle = currentLevel.dampenerCycle;
     const phase = (state.elapsed + cycle.phase) % cycle.period;
     return phase >= cycle.seatStart && phase < cycle.seatStart + cycle.seatLength;
   }
@@ -153,12 +205,12 @@
   }
 
   function makePart() {
-    const lessonStage = lessonStages[state.stage];
-    let noteIndex = lessonStage ? lessonStage.noteIndex : Math.floor(Math.random() * notes.length);
+    const levelStage = currentLevel.stages[state.stage];
+    let noteIndex = levelStage ? levelStage.noteIndex : Math.floor(Math.random() * notes.length);
     if (noteIndex === state.lastNote) noteIndex = (noteIndex + 1) % notes.length;
     state.lastNote = noteIndex;
-    const target = lessonStage
-      ? lessonStage.widthMm
+    const target = levelStage
+      ? levelStage.widthMm
       : Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
     return {
       id: 'incoming-tine',
@@ -224,8 +276,8 @@
   function resetScene() {
     clearHeldInputs();
     state.mode = 'ready';
-    state.elapsed = sceneObjects.dampeners.resetValue.phase;
-    state.opening = sceneObjects.vernier.resetValue.opening;
+    state.elapsed = currentLevel.dampenerCycle.phase;
+    state.opening = currentLevel.initialOpening;
     state.tilt = sceneObjects.beam.resetValue.tilt;
     state.tiltVelocity = sceneObjects.beam.resetValue.velocity;
     state.score = 0;
@@ -246,30 +298,39 @@
     state.failureReason = '';
     state.sparks.length = 0;
     state.lastNote = -1;
-    state.tutorialHint = true;
+    state.tutorialHint = currentLevel.showFirstHint;
     for (const object of Object.values(sceneObjects)) {
       object.position = { ...object.resetValue.position };
       object.state = 'idle';
     }
     sceneObjects.gate.shape.result = null;
     ui.firstHint.classList.add('is-dismissed');
-    ui.startLabel.textContent = 'START TRIAL';
+    ui.startLabel.textContent = currentLevel.startLabel;
+    ui.nextLevel.hidden = true;
     updateReadouts();
     draw();
   }
 
-  function startGame() {
+  function startLevel(levelId) {
+    const nextLevel = levelConfigs.find((level) => level.id === levelId);
+    if (!nextLevel) throw new RangeError(`Unknown level configuration: ${levelId}`);
+    currentLevel = nextLevel;
     resetScene();
     state.mode = 'running';
-    state.elapsed = 0;
+    state.elapsed = currentLevel.dampenerCycle.phase;
     state.part = makePart();
     state.spawnIn = 0;
     say('A bronze tine is rolling in.', 2);
-    ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
-    ui.firstHint.classList.remove('is-dismissed');
-    ui.startLabel.textContent = 'RESTART INTRO';
+    const hintLabel = currentLevel.id === 1 ? 'FIRST TINE' : 'FIRST NETWORK TINE';
+    ui.firstHint.textContent = `${hintLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
+    if (state.tutorialHint) ui.firstHint.classList.remove('is-dismissed');
+    ui.startLabel.textContent = currentLevel.id === 1 ? 'RESTART INTRO' : 'RESTART LEVEL 2';
     sceneObjects.feeder.state = 'idle';
     updateReadouts();
+  }
+
+  function startGame() {
+    startLevel(currentLevel.id);
   }
 
   function changeOpening(direction) {
@@ -277,17 +338,17 @@
     const next = roundedOpening(clamp(state.opening + direction * step, minOpening, maxOpening));
     if (next === state.opening) return;
     state.opening = next;
-    const seated = dampenersEnabled && dampenerSeated();
-    if (dampenersEnabled) state.tiltVelocity += direction * (seated ? 0.075 : 0.24);
-    state.dampenerHitTimer = dampenersEnabled && seated ? 0.65 : 0;
+    const seated = currentLevel.dampenersEnabled && dampenerSeated();
+    if (currentLevel.dampenersEnabled) state.tiltVelocity += direction * (seated ? 0.075 : 0.24);
+    state.dampenerHitTimer = currentLevel.dampenersEnabled && seated ? 0.65 : 0;
     state.beamStateTimer = 0.45;
     sceneObjects.beam.state = 'selected';
     sceneObjects.payload.state = 'selected';
-    sceneObjects.dampeners.state = dampenersEnabled && seated ? 'completed' : 'idle';
+    sceneObjects.dampeners.state = currentLevel.dampenersEnabled && seated ? 'completed' : 'idle';
     sceneObjects.vernier.state = state.part && Math.abs(state.opening - state.part.shape.widthMm) <= tolerance
       ? 'completed'
       : 'selected';
-    if (dampenersEnabled && !seated) say('Off-beat adjustment · the beam sways more.', 1.3);
+    if (currentLevel.dampenersEnabled && !seated) say('Off-beat adjustment · the beam sways more.', 1.3);
     updateReadouts();
   }
 
@@ -346,10 +407,11 @@
         localStorage.setItem('g1142-best-score', String(state.best));
         ui.best.textContent = String(state.best).padStart(4, '0');
       }
-      if (state.stage >= stageCount) {
+      if (state.stage >= getStageCount()) {
         clearHeldInputs();
         state.mode = 'complete';
-        ui.startLabel.textContent = 'REPLAY LESSON';
+        ui.startLabel.textContent = currentLevel.id === 1 ? 'REPLAY LESSON' : 'REPLAY LEVEL 2';
+        ui.nextLevel.hidden = currentLevel.id !== 1;
         ui.firstHint.classList.add('is-dismissed');
       }
     } else {
@@ -386,8 +448,15 @@
       ? `${calibration.inTolerance ? 'IN RANGE' : 'ACCEPT'} ${calibration.lower.toFixed(2)}–${calibration.upper.toFixed(2)} mm`
       : `Part tolerance ±${tolerance.toFixed(2)} mm`;
     ui.tolerance.style.color = calibration && calibration.inTolerance ? '#d3e67e' : '';
+    const stageCount = getStageCount();
     const completedStages = Math.min(state.stage, stageCount);
+    ui.levelName.textContent = currentLevel.name;
+    ui.canvasLevelName.textContent = currentLevel.canvasName;
+    ui.canvasBowlName.textContent = currentLevel.bowlName;
+    ui.levelFootName.textContent = currentLevel.footName;
+    ui.levelFootNote.textContent = currentLevel.footNote;
     ui.levelProgressBar.style.width = `${completedStages / stageCount * 100}%`;
+    ui.levelProgress.setAttribute('aria-valuemax', String(stageCount));
     ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
     const outcomeText = state.mode === 'complete'
       ? 'Level complete.'
@@ -399,6 +468,7 @@
     ui.levelElapsed.textContent = formatElapsed(state.elapsed);
     ui.levelResult.hidden = !outcomeText;
     ui.levelResult.textContent = outcomeText;
+    ui.nextLevel.hidden = !(state.mode === 'complete' && currentLevel.id === 1);
     if (state.tutorialHint && state.mode === 'running' && state.part) {
       const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
       ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
@@ -427,7 +497,7 @@
       state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
       if (state.gateFeedbackTimer <= 0) sceneObjects.gate.state = 'idle';
       state.completedPartTimer = Math.max(0, state.completedPartTimer - dt);
-      const seated = dampenersEnabled && dampenerSeated();
+      const seated = currentLevel.dampenersEnabled && dampenerSeated();
       if (state.dampenerHitTimer <= 0) sceneObjects.dampeners.state = seated ? 'selected' : 'idle';
       if (state.beamStateTimer <= 0 && sceneObjects.beam.state === 'selected') {
         sceneObjects.beam.state = 'idle';
@@ -444,7 +514,7 @@
       sceneObjects.payload.position.x = sceneObjects.beam.position.x - state.tilt * 395;
       sceneObjects.payload.position.y = sceneObjects.beam.position.y - 48 + Math.sin(state.elapsed * 2.4) * 2;
       if (state.part) {
-        state.part.position.x -= 126 * dt;
+        state.part.position.x -= currentLevel.partSpeed * dt;
         state.calibration = measurePart(state.part);
         if (state.calibration.inTolerance) sceneObjects.vernier.state = 'completed';
         if (state.part.position.x < gateX - 115) {
@@ -562,12 +632,12 @@
   }
 
   function drawStatus() {
-    const cycle = sceneObjects.dampeners.resetValue;
+    const cycle = currentLevel.dampenerCycle;
     const phase = (state.elapsed + cycle.phase) % cycle.period;
-    const seated = dampenersEnabled
+    const seated = currentLevel.dampenersEnabled
       && (sceneObjects.dampeners.state === 'selected' || sceneObjects.dampeners.state === 'completed');
-    const seatProgress = dampenersEnabled ? clamp(phase / cycle.period, 0, 1) : 0;
-    const seatColor = !dampenersEnabled
+    const seatProgress = currentLevel.dampenersEnabled ? clamp(phase / cycle.period, 0, 1) : 0;
+    const seatColor = !currentLevel.dampenersEnabled
       ? '#667b70'
       : sceneObjects.dampeners.state === 'completed' ? '#f0c77c' : seated ? '#d3e67e' : '#9da99c';
 
@@ -598,7 +668,7 @@
     ctx.font = '10px "DM Mono", monospace';
     const stageLabel = state.mode === 'complete'
       ? 'COMPLETE'
-      : `STAGE ${state.stage + 1}/${stageCount}`;
+      : `STAGE ${state.stage + 1}/${getStageCount()}`;
     ctx.fillText(stageLabel, 1067, 90);
 
     roundedRect(360, 48, 450, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
@@ -610,10 +680,10 @@
     ctx.fillStyle = seatColor;
     ctx.font = 'bold 10px "DM Mono", monospace';
     ctx.letterSpacing = '1px';
-    const status = !dampenersEnabled
+    const status = !currentLevel.dampenersEnabled
       ? 'INACTIVE · INTRO LEVEL'
       : state.mode === 'ready'
-        ? 'READY · CYCLE AT TRIAL START'
+        ? 'ACTIVE · RAPID SEAT CYCLE'
         : sceneObjects.dampeners.state === 'completed'
           ? 'DAMPENED · CLEAN STRIKE'
           : seated
@@ -628,10 +698,10 @@
 
   function drawDampeners() {
     const object = sceneObjects.dampeners;
-    const completed = dampenersEnabled && object.state === 'completed';
-    const seated = dampenersEnabled && (object.state === 'selected' || completed);
-    const color = !dampenersEnabled ? '#42544d' : completed ? '#f0c77c' : seated ? '#d3e67e' : '#667b70';
-    const pulse = !dampenersEnabled ? 0.08 : seated ? 0.55 + Math.sin(state.elapsed * 8) * 0.2 : 0.18;
+    const completed = currentLevel.dampenersEnabled && object.state === 'completed';
+    const seated = currentLevel.dampenersEnabled && (object.state === 'selected' || completed);
+    const color = !currentLevel.dampenersEnabled ? '#42544d' : completed ? '#f0c77c' : seated ? '#d3e67e' : '#667b70';
+    const pulse = !currentLevel.dampenersEnabled ? 0.08 : seated ? 0.55 + Math.sin(state.elapsed * 8) * 0.2 : 0.18;
     ctx.save();
     for (const side of [-1, 1]) {
       const x = object.position.x + side * object.shape.spacing;
@@ -757,8 +827,11 @@
     const x = object.position.x;
     const y = object.position.y;
     const nodeGap = state.opening * 26;
-    const leftNode = x - nodeGap / 2;
-    const rightNode = x + nodeGap / 2;
+    const pairOffsets = currentLevel.nodeCount === 2 ? [0] : [-68, 68];
+    const nodePairs = pairOffsets.map((offset) => [
+      x + offset - nodeGap / 2,
+      x + offset + nodeGap / 2
+    ]);
     const selected = object.state === 'selected';
     const completed = object.state === 'completed';
     const nodeFill = completed ? '#e6f4a8' : selected ? '#ffe4a3' : '#ecf6c5';
@@ -770,7 +843,8 @@
     scale.addColorStop(0, completed ? '#e5f0bd' : selected ? '#eed8a6' : '#b7cbb0');
     scale.addColorStop(.38, '#536b5f');
     scale.addColorStop(1, '#273d37');
-    roundedRect(x - object.shape.scaleLength / 2, 247, object.shape.scaleLength, 20, 4, scale, nodeEdge);
+    const scaleLength = currentLevel.nodeCount === 2 ? object.shape.scaleLength : 300;
+    roundedRect(x - scaleLength / 2, 247, scaleLength, 20, 4, scale, nodeEdge);
     ctx.shadowBlur = 0;
     ctx.strokeStyle = 'rgba(20, 38, 34, .9)';
     ctx.lineWidth = 1;
@@ -786,34 +860,36 @@
     steel.addColorStop(0, '#556f63');
     steel.addColorStop(.45, '#d5e0bb');
     steel.addColorStop(1, '#718a72');
-    roundedRect(leftNode - 14, 270, 15, object.shape.jawLength, 4, steel, nodeEdge);
-    roundedRect(rightNode - 1, 270, 15, object.shape.jawLength, 4, steel, nodeEdge);
-    roundedRect(leftNode - 2, y - 5, 17, 10, 4, nodeFill, nodeEdge);
-    roundedRect(rightNode - 15, y - 5, 17, 10, 4, nodeFill, nodeEdge);
-
-    for (const nodeX of [leftNode, rightNode]) {
-      ctx.shadowColor = '#b2f3c7';
-      ctx.shadowBlur = 13;
-      ctx.fillStyle = '#ecf6c5';
-      ctx.beginPath();
-      ctx.arc(nodeX, y, object.shape.nodeRadius, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = '#4d987d';
-      ctx.beginPath();
-      ctx.arc(nodeX, y, 3, 0, Math.PI * 2);
-      ctx.fill();
+    for (const [leftNode, rightNode] of nodePairs) {
+      roundedRect(leftNode - 14, 270, 15, object.shape.jawLength, 4, steel, nodeEdge);
+      roundedRect(rightNode - 1, 270, 15, object.shape.jawLength, 4, steel, nodeEdge);
+      roundedRect(leftNode - 2, y - 5, 17, 10, 4, nodeFill, nodeEdge);
+      roundedRect(rightNode - 15, y - 5, 17, 10, 4, nodeFill, nodeEdge);
+      for (const nodeX of [leftNode, rightNode]) {
+        ctx.shadowColor = '#b2f3c7';
+        ctx.shadowBlur = 13;
+        ctx.fillStyle = '#ecf6c5';
+        ctx.beginPath();
+        ctx.arc(nodeX, y, object.shape.nodeRadius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#4d987d';
+        ctx.beginPath();
+        ctx.arc(nodeX, y, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
-
     ctx.strokeStyle = 'rgba(246, 232, 183, .86)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(leftNode, 386);
-    ctx.lineTo(rightNode, 386);
-    ctx.moveTo(leftNode, 380);
-    ctx.lineTo(leftNode, 392);
-    ctx.moveTo(rightNode, 380);
-    ctx.lineTo(rightNode, 392);
+    for (const [leftNode, rightNode] of nodePairs) {
+      ctx.moveTo(leftNode, 386);
+      ctx.lineTo(rightNode, 386);
+      ctx.moveTo(leftNode, 380);
+      ctx.lineTo(leftNode, 392);
+      ctx.moveTo(rightNode, 380);
+      ctx.lineTo(rightNode, 392);
+    }
     ctx.stroke();
     ctx.restore();
   }
