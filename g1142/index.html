@@ -35,6 +35,19 @@
       </div>
 
       <aside class="control-deck" aria-label="Game controls and status">
+        <section class="level-hud" aria-label="Level 1 progress and elapsed time">
+          <div class="level-hud-heading">
+            <span>LEVEL 1 · TWO-STAGE SORT</span>
+            <output id="levelElapsed">00:00</output>
+          </div>
+          <div class="level-progress" role="progressbar" aria-label="Accepted tines" aria-valuemin="0" aria-valuemax="2" aria-valuenow="0" aria-valuetext="0 of 2 tines accepted">
+            <span id="levelProgressBar"></span>
+          </div>
+          <div class="level-hud-foot">
+            <span id="levelProgressText">0 / 2 tines accepted</span>
+            <span>GOAL</span>
+          </div>
+        </section>
         <div class="readout">
           <div class="readout-label">CALIPER OPENING <span>mm</span></div>
           <div class="opening"><span id="openingValue">3.50</span><span class="unit">mm</span></div>
@@ -69,7 +82,7 @@
       <div class="hint"><kbd>A</kbd><kbd>D</kbd><kbd>↑</kbd><kbd>↓</kbd><span>jaws · hold − / +</span></div>
       <div class="hint"><kbd>←</kbd><kbd>→</kbd><span>or beam sides steady</span></div>
       <div class="hint"><kbd>SPACE</kbd><span>or click gate to clamp</span></div>
-      <div class="dampener-hint"><span class="seat-icon">◉</span><span><strong>Wait for the seat</strong> · off-beat tuning adds sway; later hazards stay inactive.</span></div>
+      <div class="dampener-hint"><span class="seat-icon">◉</span><span><strong>Level 1</strong> · acoustic dampeners inactive; no countdown.</span></div>
     </footer>
     <div class="footer-line"><span>G1142 · FIELD INSTRUMENTS</span><span>PRECISION IS A KIND OF MUSIC</span></div>
   </main>

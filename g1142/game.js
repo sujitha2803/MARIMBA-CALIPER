@@ -13,7 +13,11 @@
     start: document.getElementById('startButton'),
     startLabel: document.getElementById('startLabel'),
     firstHint: document.getElementById('firstInteractionHint'),
-    best: document.getElementById('bestScore')
+    best: document.getElementById('bestScore'),
+    levelProgress: document.querySelector('.level-progress'),
+    levelProgressBar: document.getElementById('levelProgressBar'),
+    levelProgressText: document.getElementById('levelProgressText'),
+    levelElapsed: document.getElementById('levelElapsed')
   };
   const LOGICAL_WIDTH = canvas.width;
   const LOGICAL_HEIGHT = canvas.height;
@@ -26,6 +30,7 @@
   const maxOpening = 4.8;
   const step = 0.05;
   const tolerance = 0.06;
+  const dampenersEnabled = false;
   const lessonStages = [
     { widthMm: 3.65, noteIndex: 0 },
     { widthMm: 3.90, noteIndex: 2 }
@@ -115,6 +120,13 @@
     const cycle = sceneObjects.dampeners.resetValue;
     const phase = (state.elapsed + cycle.phase) % cycle.period;
     return phase >= cycle.seatStart && phase < cycle.seatStart + cycle.seatLength;
+  }
+
+  function formatElapsed(seconds) {
+    const wholeSeconds = Math.floor(seconds);
+    const minutes = Math.floor(wholeSeconds / 60);
+    const remainder = wholeSeconds % 60;
+    return `${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
   }
 
   function say(message, duration) {
@@ -262,17 +274,17 @@
     const next = roundedOpening(clamp(state.opening + direction * step, minOpening, maxOpening));
     if (next === state.opening) return;
     state.opening = next;
-    const seated = dampenerSeated();
-    state.tiltVelocity += direction * (seated ? 0.075 : 0.24);
-    state.dampenerHitTimer = seated ? 0.65 : 0;
+    const seated = dampenersEnabled && dampenerSeated();
+    if (dampenersEnabled) state.tiltVelocity += direction * (seated ? 0.075 : 0.24);
+    state.dampenerHitTimer = dampenersEnabled && seated ? 0.65 : 0;
     state.beamStateTimer = 0.45;
     sceneObjects.beam.state = 'selected';
     sceneObjects.payload.state = 'selected';
-    sceneObjects.dampeners.state = seated ? 'completed' : 'idle';
+    sceneObjects.dampeners.state = dampenersEnabled && seated ? 'completed' : 'idle';
     sceneObjects.vernier.state = state.part && Math.abs(state.opening - state.part.shape.widthMm) <= tolerance
       ? 'completed'
       : 'selected';
-    if (!seated) say('Off-beat adjustment · the beam sways more.', 1.3);
+    if (dampenersEnabled && !seated) say('Off-beat adjustment · the beam sways more.', 1.3);
     updateReadouts();
   }
 
@@ -370,6 +382,12 @@
       ? `${calibration.inTolerance ? 'IN RANGE' : 'ACCEPT'} ${calibration.lower.toFixed(2)}–${calibration.upper.toFixed(2)} mm`
       : `Part tolerance ±${tolerance.toFixed(2)} mm`;
     ui.tolerance.style.color = calibration && calibration.inTolerance ? '#d3e67e' : '';
+    const completedStages = Math.min(state.stage, stageCount);
+    ui.levelProgressBar.style.width = `${completedStages / stageCount * 100}%`;
+    ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
+    ui.levelProgress.setAttribute('aria-valuetext', `${completedStages} of ${stageCount} tines accepted`);
+    ui.levelProgressText.textContent = `${completedStages} / ${stageCount} tines accepted`;
+    ui.levelElapsed.textContent = formatElapsed(state.elapsed);
     if (state.tutorialHint && state.mode === 'running' && state.part) {
       const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
       ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
@@ -398,7 +416,7 @@
       state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
       if (state.gateFeedbackTimer <= 0) sceneObjects.gate.state = 'idle';
       state.completedPartTimer = Math.max(0, state.completedPartTimer - dt);
-      const seated = dampenerSeated();
+      const seated = dampenersEnabled && dampenerSeated();
       if (state.dampenerHitTimer <= 0) sceneObjects.dampeners.state = seated ? 'selected' : 'idle';
       if (state.beamStateTimer <= 0 && sceneObjects.beam.state === 'selected') {
         sceneObjects.beam.state = 'idle';
@@ -532,9 +550,12 @@
   function drawStatus() {
     const cycle = sceneObjects.dampeners.resetValue;
     const phase = (state.elapsed + cycle.phase) % cycle.period;
-    const seated = sceneObjects.dampeners.state === 'selected' || sceneObjects.dampeners.state === 'completed';
-    const seatProgress = clamp(phase / cycle.period, 0, 1);
-    const seatColor = sceneObjects.dampeners.state === 'completed' ? '#f0c77c' : seated ? '#d3e67e' : '#9da99c';
+    const seated = dampenersEnabled
+      && (sceneObjects.dampeners.state === 'selected' || sceneObjects.dampeners.state === 'completed');
+    const seatProgress = dampenersEnabled ? clamp(phase / cycle.period, 0, 1) : 0;
+    const seatColor = !dampenersEnabled
+      ? '#667b70'
+      : sceneObjects.dampeners.state === 'completed' ? '#f0c77c' : seated ? '#d3e67e' : '#9da99c';
 
     ctx.save();
     roundedRect(39, 48, 277, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
@@ -575,13 +596,15 @@
     ctx.fillStyle = seatColor;
     ctx.font = 'bold 10px "DM Mono", monospace';
     ctx.letterSpacing = '1px';
-    const status = state.mode === 'ready'
-      ? 'READY · CYCLE AT TRIAL START'
-      : sceneObjects.dampeners.state === 'completed'
-        ? 'DAMPENED · CLEAN STRIKE'
-        : seated
-          ? 'SEATED · SAFE TO TUNE'
-          : 'OFF-BEAT · WAIT FOR SEAT';
+    const status = !dampenersEnabled
+      ? 'INACTIVE · INTRO LEVEL'
+      : state.mode === 'ready'
+        ? 'READY · CYCLE AT TRIAL START'
+        : sceneObjects.dampeners.state === 'completed'
+          ? 'DAMPENED · CLEAN STRIKE'
+          : seated
+            ? 'SEATED · SAFE TO TUNE'
+            : 'OFF-BEAT · WAIT FOR SEAT';
     ctx.fillText(status, 585, 91);
     roundedRect(386, 99, 398, 3, 1, '#283d38');
     roundedRect(386, 99, 398 * seatProgress, 3, 1, seatColor);
@@ -591,10 +614,10 @@
 
   function drawDampeners() {
     const object = sceneObjects.dampeners;
-    const completed = object.state === 'completed';
-    const seated = object.state === 'selected' || completed;
-    const color = completed ? '#f0c77c' : seated ? '#d3e67e' : '#667b70';
-    const pulse = seated ? 0.55 + Math.sin(state.elapsed * 8) * 0.2 : 0.18;
+    const completed = dampenersEnabled && object.state === 'completed';
+    const seated = dampenersEnabled && (object.state === 'selected' || completed);
+    const color = !dampenersEnabled ? '#42544d' : completed ? '#f0c77c' : seated ? '#d3e67e' : '#667b70';
+    const pulse = !dampenersEnabled ? 0.08 : seated ? 0.55 + Math.sin(state.elapsed * 8) * 0.2 : 0.18;
     ctx.save();
     for (const side of [-1, 1]) {
       const x = object.position.x + side * object.shape.spacing;
