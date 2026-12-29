@@ -91,7 +91,7 @@
     state.part = makePart();
     state.spawnIn = 0;
     state.sparks.length = 0;
-    say('First tine on the rail · match the two jaw nodes to its width.', 3);
+    say('A bronze tine is rolling in.', 2);
     ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
     ui.firstHint.classList.remove('is-dismissed');
     ui.startLabel.textContent = 'RESTART INTRO';
@@ -168,7 +168,8 @@
     ui.pitch.innerHTML = `${note[0]} <small>${note[1]}</small>`;
     ui.tolerance.textContent = `Part tolerance ±${tolerance.toFixed(2)} mm`;
     if (state.tutorialHint && state.mode === 'running' && state.part) {
-      ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
+      const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
+      ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
     }
     const balancePercent = clamp(50 + state.tilt * 150, 8, 92);
     ui.balanceMarker.style.left = `${balancePercent}%`;
@@ -615,7 +616,7 @@
 
     if (y >= 430) {
       balance(x < 596 ? -1 : 1);
-    } else if (Math.abs(x - gateX) <= 56 && y >= 254 && y <= 381) {
+    } else if (Math.abs(x - gateX) <= 80 && y >= 254 && y <= 381) {
       sortPart();
     } else {
       changeOpening(x < gateX ? -1 : 1);
