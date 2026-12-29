@@ -1593,7 +1593,14 @@
   document.getElementById('balanceLeft').addEventListener('click', () => balance(-1));
   document.getElementById('balanceRight').addEventListener('click', () => balance(1));
   document.getElementById('sortButton').addEventListener('click', sortPart);
+  function toggleMute() {
+    state.muted = !state.muted;
+    const muteBtn = document.getElementById('muteButton');
+    if (muteBtn) muteBtn.textContent = state.muted ? 'SOUND: OFF' : 'SOUND: ON';
+  }
+
   document.getElementById('pauseButton').addEventListener('click', togglePause);
+  document.getElementById('muteButton').addEventListener('click', toggleMute);
   document.getElementById('resetButton').addEventListener('click', resetScene);
   canvas.addEventListener('pointerdown', handleCanvasPointer);
   window.addEventListener('pointerup', (event) => releaseHeldAdjustment(`pointer:${event.pointerId}`));
