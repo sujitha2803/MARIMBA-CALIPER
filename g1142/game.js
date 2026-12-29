@@ -570,20 +570,21 @@
   }
 
   function drawBackground() {
+    const advanced = currentLevel.id === 2;
     const gradient = ctx.createLinearGradient(0, 0, 0, H);
-    gradient.addColorStop(0, '#1c3032');
-    gradient.addColorStop(0.48, '#172b2a');
+    gradient.addColorStop(0, advanced ? '#20353c' : '#1c3032');
+    gradient.addColorStop(0.48, advanced ? '#182f35' : '#172b2a');
     gradient.addColorStop(1, '#101b1d');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, W, H);
     const glow = ctx.createRadialGradient(gateX, 316, 24, gateX, 316, 540);
-    glow.addColorStop(0, 'rgba(160, 191, 123, .2)');
+    glow.addColorStop(0, advanced ? 'rgba(92, 207, 194, .2)' : 'rgba(160, 191, 123, .2)');
     glow.addColorStop(1, 'rgba(126, 158, 111, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(164, 193, 176, .18)';
+    ctx.strokeStyle = advanced ? 'rgba(107, 208, 199, .2)' : 'rgba(164, 193, 176, .18)';
     ctx.lineWidth = 1.5;
     for (let i = 0; i < 7; i += 1) {
       ctx.beginPath();
@@ -600,6 +601,28 @@
       ctx.beginPath();
       ctx.arc(x + 22, 185 + height / 2 + 5, 2, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    if (advanced) {
+      ctx.strokeStyle = 'rgba(114, 223, 208, .28)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([5, 6]);
+      for (const x of [454, 510, 620, 676]) {
+        ctx.beginPath();
+        ctx.moveTo(x, 210);
+        ctx.lineTo(x, 235);
+        ctx.lineTo(x < gateX ? 540 : 590, 246);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(163, 232, 214, .18)';
+      ctx.beginPath();
+      ctx.moveTo(410, 239);
+      ctx.lineTo(790, 239);
+      ctx.lineTo(812, 260);
+      ctx.lineTo(388, 260);
+      ctx.closePath();
+      ctx.stroke();
     }
 
     for (const x of [72, 1110]) {
