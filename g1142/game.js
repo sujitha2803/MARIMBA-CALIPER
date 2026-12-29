@@ -20,6 +20,8 @@
     levelElapsed: document.getElementById('levelElapsed'),
     levelResult: document.getElementById('levelResult'),
     levelName: document.getElementById('levelName'),
+    levelHud: document.getElementById('levelHud'),
+    introNote: document.getElementById('introNote'),
     canvasLevelName: document.getElementById('canvasLevelName'),
     canvasBowlName: document.getElementById('canvasBowlName'),
     levelFootName: document.getElementById('levelFootName'),
@@ -46,6 +48,7 @@
       footName: 'Level 1',
       footNote: ' · acoustic dampeners inactive; no countdown.',
       startLabel: 'START TRIAL',
+      introNote: 'Learn the two-node vernier. Match each bronze tine to its exact width, then clamp at the gate.',
       introTitle: 'Calibrate the two-node vernier',
       introText: 'First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm',
       completionTitle: 'The resonance is found',
@@ -68,6 +71,7 @@
       footName: 'Level 2',
       footNote: ' · active dampeners; reposition quickly between off-beats.',
       startLabel: 'START LEVEL 2',
+      introNote: 'Use the four-node network to sort each tine; keep the crystal centered through active dampeners.',
       introTitle: 'Read the four-node network',
       introText: 'Three incoming tines  ·  tune rapidly during each dampener seat.',
       completionTitle: 'The network is in tune',
@@ -451,6 +455,8 @@
     const stageCount = getStageCount();
     const completedStages = Math.min(state.stage, stageCount);
     ui.levelName.textContent = currentLevel.name;
+    ui.levelHud.setAttribute('aria-label', `Level ${currentLevel.id} progress and elapsed time`);
+    ui.introNote.textContent = currentLevel.introNote;
     ui.canvasLevelName.textContent = currentLevel.canvasName;
     ui.canvasBowlName.textContent = currentLevel.bowlName;
     ui.levelFootName.textContent = currentLevel.footName;
@@ -1154,6 +1160,7 @@
     if (document.hidden) clearHeldInputs();
   });
   ui.start.addEventListener('click', startGame);
+  ui.nextLevel.addEventListener('click', () => startLevel(2));
   document.addEventListener('keydown', (event) => {
     const buttonFocused = event.target instanceof Element && event.target.closest('button');
     if (buttonFocused && (event.key === ' ' || event.key === 'Enter')) return;
