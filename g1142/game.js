@@ -26,7 +26,11 @@
   const maxOpening = 4.8;
   const step = 0.05;
   const tolerance = 0.06;
-  const stageCount = 2;
+  const lessonStages = [
+    { widthMm: 3.65, noteIndex: 0 },
+    { widthMm: 3.90, noteIndex: 2 }
+  ];
+  const stageCount = lessonStages.length;
   const sceneObjects = {
     vernier: {
       position: { x: gateX, y: 332 },
@@ -135,11 +139,13 @@
   }
 
   function makePart() {
-    const firstTine = state.stage === 0;
-    let noteIndex = firstTine ? sceneObjects.feeder.resetValue.noteIndex : Math.floor(Math.random() * notes.length);
+    const lessonStage = lessonStages[state.stage];
+    let noteIndex = lessonStage ? lessonStage.noteIndex : Math.floor(Math.random() * notes.length);
     if (noteIndex === state.lastNote) noteIndex = (noteIndex + 1) % notes.length;
     state.lastNote = noteIndex;
-    const target = firstTine ? sceneObjects.feeder.resetValue.width : Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
+    const target = lessonStage
+      ? lessonStage.widthMm
+      : Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
     return {
       id: 'incoming-tine',
       position: { ...sceneObjects.feeder.resetValue.position },
