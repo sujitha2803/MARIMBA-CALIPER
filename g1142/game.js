@@ -35,10 +35,6 @@
   const SCALE_X = LOGICAL_WIDTH / W;
   const SCALE_Y = LOGICAL_HEIGHT / H;
   const gateX = 565;
-  const minOpening = 2.2;
-  const maxOpening = 4.8;
-  const step = 0.05;
-  const tolerance = 0.06;
   const levelConfigs = [
     {
       id: 1,
@@ -56,8 +52,17 @@
       showFirstHint: true,
       nodeCount: 2,
       dampenersEnabled: false,
-      dampenerCycle: { phase: 0, period: 5.2, seatStart: 1, seatLength: 1.15 },
-      partSpeed: 126,
+      dampenerCycle: { phase: 0 },
+      limits: {
+        minOpeningMm: 2.2,
+        maxOpeningMm: 4.8,
+        openingStepMm: 0.05,
+        widthToleranceMm: 0.06,
+        gateCaptureDistance: 102,
+        centeredPayloadTilt: 0.035,
+        driftingPayloadTilt: 0.12,
+        incomingPartSpeed: 126
+      },
       stages: [
         { widthMm: 3.65, noteIndex: 0 },
         { widthMm: 3.90, noteIndex: 2 }
@@ -88,7 +93,17 @@
         activeEnd: 1.35,
         recoveryEnd: 2.1
       },
-      partSpeed: 158,
+      limits: {
+        minOpeningMm: 2.2,
+        maxOpeningMm: 4.8,
+        openingStepMm: 0.05,
+        widthToleranceMm: 0.06,
+        gateCaptureDistance: 120,
+        centeredPayloadTilt: 0.035,
+        driftingPayloadTilt: 0.12,
+        incomingPartSpeed: 158,
+        jawSway: { offBeat: 0.24, active: 0.42, recovery: 0.075 }
+      },
       stages: [
         { widthMm: 3.35, noteIndex: 1 },
         { widthMm: 4.10, noteIndex: 4 },
@@ -120,7 +135,7 @@
       position: { x: gateX, y: 292 },
       shape: { type: 'acoustic-dampener-pair', spacing: 134, radius: 9 },
       state: 'idle',
-      resetValue: { position: { x: gateX, y: 292 }, phase: 0, period: 5.2, seatStart: 1, seatLength: 1.15 }
+      resetValue: { position: { x: gateX, y: 292 } }
     },
     gate: {
       position: { x: gateX, y: 324 },
@@ -175,7 +190,8 @@
   }
 
   function roundedOpening(value) {
-    return Math.round(value / step) * step;
+    const openingStep = currentLevel.limits.openingStepMm;
+    return Math.round(value / openingStep) * openingStep;
   }
 
   function getStageCount() {
@@ -262,14 +278,15 @@
 
   function measurePart(part) {
     const width = part.shape.widthMm;
-    const lower = Math.round((width - tolerance) * 100) / 100;
-    const upper = Math.round((width + tolerance) * 100) / 100;
+    const widthTolerance = currentLevel.limits.widthToleranceMm;
+    const lower = Math.round((width - widthTolerance) * 100) / 100;
+    const upper = Math.round((width + widthTolerance) * 100) / 100;
     const difference = Math.abs(state.opening - width);
     return {
       lower,
       upper,
       difference,
-      inTolerance: difference <= tolerance + 1e-8
+      inTolerance: difference <= widthTolerance + 1e-8
     };
   }
 
@@ -363,14 +380,20 @@
 
   function changeOpening(direction) {
     if (state.mode !== 'running') return;
-    const next = roundedOpening(clamp(state.opening + direction * step, minOpening, maxOpening));
+    const limits = currentLevel.limits;
+    const next = roundedOpening(clamp(
+      state.opening + direction * limits.openingStepMm,
+      limits.minOpeningMm,
+      limits.maxOpeningMm
+    ));
     if (next === state.opening) return;
     state.opening = next;
     const dampenerState = dampenerWindow().state;
     const activeSurge = dampenerState === 'active';
     const recoveryWindow = dampenerState === 'recovery';
     if (currentLevel.dampenersEnabled) {
-      const sway = activeSurge ? 0.42 : recoveryWindow ? 0.075 : 0.24;
+      const { jawSway } = currentLevel.limits;
+      const sway = activeSurge ? jawSway.active : recoveryWindow ? jawSway.recovery : jawSway.offBeat;
       state.tiltVelocity += direction * sway;
     }
     state.dampenerHitTimer = recoveryWindow ? 0.65 : activeSurge ? 0.8 : 0;
@@ -378,7 +401,8 @@
     sceneObjects.beam.state = 'selected';
     sceneObjects.payload.state = 'selected';
     sceneObjects.dampeners.state = recoveryWindow ? 'completed' : activeSurge ? 'selected' : 'idle';
-    sceneObjects.vernier.state = state.part && Math.abs(state.opening - state.part.shape.widthMm) <= tolerance
+    sceneObjects.vernier.state = state.part
+      && Math.abs(state.opening - state.part.shape.widthMm) <= currentLevel.limits.widthToleranceMm
       ? 'completed'
       : 'selected';
     if (dampenerState === 'warning') say('Dampener warning · surge imminent. Reposition.', 1.3);
@@ -408,7 +432,7 @@
       return;
     }
     if (state.part.state !== 'idle' && state.part.state !== 'selected') return;
-    if (Math.abs(state.part.position.x - gateX) > 102) {
+    if (Math.abs(state.part.position.x - gateX) > currentLevel.limits.gateCaptureDistance) {
       say(state.part.position.x > gateX ? 'Hold — let the tine reach the gate.' : 'Too late — the tine passed the gate.', 1.25);
       return;
     }
@@ -418,7 +442,7 @@
     if (calibration.inTolerance
       && currentLevel.constraints
       && currentLevel.constraints.requireCenteredPayloadAtClamp
-      && Math.abs(state.tilt) >= 0.035) {
+      && Math.abs(state.tilt) >= currentLevel.limits.centeredPayloadTilt) {
       say('Crystal off-center · steady the beam before accepting.', 1.6);
       return;
     }
@@ -481,13 +505,14 @@
 
   function updateReadouts() {
     ui.opening.textContent = state.opening.toFixed(2);
-    ui.marker.style.left = `${((state.opening - minOpening) / (maxOpening - minOpening)) * 100}%`;
+    const limits = currentLevel.limits;
+    ui.marker.style.left = `${((state.opening - limits.minOpeningMm) / (limits.maxOpeningMm - limits.minOpeningMm)) * 100}%`;
     const note = state.part ? state.part.shape.note : ['C4', '261.6 Hz'];
     ui.pitch.innerHTML = `${note[0]} <small>${note[1]}</small>`;
     const calibration = state.part ? measurePart(state.part) : null;
     ui.tolerance.textContent = calibration
       ? `${calibration.inTolerance ? 'IN RANGE' : 'ACCEPT'} ${calibration.lower.toFixed(2)}–${calibration.upper.toFixed(2)} mm`
-      : `Part tolerance ±${tolerance.toFixed(2)} mm`;
+      : `Part tolerance ±${limits.widthToleranceMm.toFixed(2)} mm`;
     ui.tolerance.style.color = calibration && calibration.inTolerance ? '#d3e67e' : '';
     const stageCount = getStageCount();
     const completedStages = Math.min(state.stage, stageCount);
@@ -532,8 +557,12 @@
     const balancePercent = clamp(50 + state.tilt * 150, 8, 92);
     ui.balanceMarker.style.left = `${balancePercent}%`;
     const amount = Math.abs(state.tilt);
-    ui.balanceState.textContent = amount < 0.035 ? 'CENTERED' : amount < 0.12 ? 'DRIFTING' : 'UNSTEADY';
-    ui.balanceState.style.color = amount < 0.035 ? '#d3e67e' : amount < 0.12 ? '#e8b866' : '#e88870';
+    ui.balanceState.textContent = amount < limits.centeredPayloadTilt
+      ? 'CENTERED'
+      : amount < limits.driftingPayloadTilt ? 'DRIFTING' : 'UNSTEADY';
+    ui.balanceState.style.color = amount < limits.centeredPayloadTilt
+      ? '#d3e67e'
+      : amount < limits.driftingPayloadTilt ? '#e8b866' : '#e88870';
   }
 
   function update(dt) {
@@ -560,11 +589,14 @@
       if (state.beamStateTimer <= 0 && sceneObjects.beam.state === 'selected') {
         sceneObjects.beam.state = 'idle';
       }
-      if (sceneObjects.beam.state === 'completed' && Math.abs(state.tilt) >= 0.035) {
+      if (sceneObjects.beam.state === 'completed'
+        && Math.abs(state.tilt) >= currentLevel.limits.centeredPayloadTilt) {
         sceneObjects.beam.state = 'idle';
         sceneObjects.payload.state = 'idle';
       }
-      if (sceneObjects.payload.state === 'selected' && Math.abs(state.tilt) < 0.035 && Math.abs(state.tiltVelocity) < 0.06) {
+      if (sceneObjects.payload.state === 'selected'
+        && Math.abs(state.tilt) < currentLevel.limits.centeredPayloadTilt
+        && Math.abs(state.tiltVelocity) < 0.06) {
         sceneObjects.beam.state = 'completed';
         sceneObjects.payload.state = 'completed';
       }
@@ -572,7 +604,7 @@
       sceneObjects.payload.position.x = sceneObjects.beam.position.x - state.tilt * 395;
       sceneObjects.payload.position.y = sceneObjects.beam.position.y - 48 + Math.sin(state.elapsed * 2.4) * 2;
       if (state.part) {
-        state.part.position.x -= currentLevel.partSpeed * dt;
+        state.part.position.x -= currentLevel.limits.incomingPartSpeed * dt;
         state.calibration = measurePart(state.part);
         if (state.calibration.inTolerance) sceneObjects.vernier.state = 'completed';
         if (state.part.position.x < gateX - 115) {
@@ -902,7 +934,7 @@
     ctx.font = '8px "DM Mono", monospace';
     const rangeLabel = interval
       ? `ACCEPT ${interval.lower.toFixed(2)}–${interval.upper.toFixed(2)} mm`
-      : `TOLERANCE ± ${tolerance.toFixed(2)} mm`;
+      : `TOLERANCE ± ${currentLevel.limits.widthToleranceMm.toFixed(2)} mm`;
     ctx.fillText(rangeLabel, gateX, 415);
 
     const lights = 8;
