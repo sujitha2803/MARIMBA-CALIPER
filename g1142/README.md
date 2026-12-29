@@ -27,6 +27,13 @@ Gate clicks were made at reference canvas coordinates `(565, 280)` after mapping
 
 ## Level 2 playthrough
 
+Level 2 adds `constraints.requireCenteredPayloadAtClamp` independently of the width tolerance and dampener timing. It is not set for Level 1. A calibrated clamp with a drifting payload is blocked only in Level 2; the player must counterbalance before sorting.
+
+| Rule check | Input | Observed result |
+| --- | --- | --- |
+| Level 1 remains unchanged | Tune the first tine to 3.65 mm, let the balance drift, then clamp | Progress advances to 1/2. |
+| Level 2 old tactic | Tune the first network tine to 3.35 mm, leave the beam drifting, then clamp | Width is in range (3.29–3.41 mm), but progress stays 0/3; center the payload before clamping. |
+
 | Stage | Input | Observed result |
 | --- | --- | --- |
 | 1 · 3.35 mm | Wait for the first dampener seat, decrease the opening three steps, counterbalance right as the beam drifts, then clamp when centered | Accepted within 3.29–3.41 mm; progress 1/3. |
