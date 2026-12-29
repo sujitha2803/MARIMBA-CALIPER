@@ -31,10 +31,19 @@ Level 2 adds `constraints.requireCenteredPayloadAtClamp` independently of the wi
 
 The Level 2 dampener cycle repeats every 3.2 seconds: warning from 0.20–0.85 s, active surge from 0.85–1.35 s, and recovery from 1.35–2.10 s. The canvas status, segmented cycle bar, dampener lights, and footer identify each phase. Jaw changes add 0.24 sway during warning/off-beat, 0.42 during the active surge, and 0.075 during recovery.
 
+Opening bounds, jaw step, width tolerance, gate capture distance, payload tilt thresholds, incoming speed, and dampener sway are now configured per level. Level 1's values are unchanged. Level 2 keeps the exact ±0.06 mm width tolerance, 158 px/s part speed, and 0.035 centered-payload limit.
+
+Tuning was done one parameter at a time. A Level 2 speed trial at 145 px/s reached 2/3 with the existing balance timing but missed the final centered gate window, so speed was restored to 158 px/s. The only retained difficulty adjustment is `limits.gateCaptureDistance`: 102 → 120 px for Level 2 only. This widens its catch window by about 0.23 s without relaxing width or payload rules.
+
 | Rule check | Input | Observed result |
 | --- | --- | --- |
 | Level 1 remains unchanged | Tune the first tine to 3.65 mm, let the balance drift, then clamp | Progress advances to 1/2. |
 | Level 2 old tactic | Tune the first network tine to 3.35 mm, leave the beam drifting, then clamp | Width is in range (3.29–3.41 mm), but progress stays 0/3; center the payload before clamping. |
+
+| Difficulty run | Input | Observed result |
+| --- | --- | --- |
+| Clean | Use the recovery window for the first adjustment; counterbalance at each stage before clamping | Level 1 remains 2/2; Level 2 clears 3/3 at 00:11. |
+| Delayed | Wait until 00:02 before adjusting the first Level 2 tine, then balance and complete the same three stages | Level 2 clears 3/3 at 00:12. |
 
 | Hazard timing check | Input | Observed result |
 | --- | --- | --- |
