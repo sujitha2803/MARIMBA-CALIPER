@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111b18">
+  <title>G1142 — The Resonance Foundry</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="G1142 Resonance Foundry home">
+        <span class="brand-mark" aria-hidden="true">⌁</span>
+        <span>RESONANCE<br><strong>FOUNDRY</strong></span>
+      </a>
+      <div class="edition"><span class="live-dot"></span> GUILD TRIAL <span class="edition-sep">/</span> 04</div>
+      <div class="best-score">PERSONAL BEST <strong id="bestScore">0000</strong></div>
+    </header>
+
+    <section class="intro" aria-labelledby="gameTitle">
+      <div>
+        <p class="eyebrow">MARIMBA CALIPER NETWORK · AMPHITHEATER 09</p>
+        <h1 id="gameTitle">The Resonance <em>Foundry</em></h1>
+      </div>
+      <p class="intro-note">Sort each bronze tine to its exact measure.<br>Keep the crystal steady. Listen for the seat.</p>
+    </section>
+
+    <section class="game-frame" aria-label="The Resonance Foundry game">
+      <div class="canvas-wrap">
+        <canvas id="gameCanvas" width="1200" height="570" aria-label="2D game: tune the caliper to the incoming tine width and clamp it at the gate while balancing the crystal beam."></canvas>
+        <div class="canvas-label"><span>LIVE CHAMBER</span><span>09 / THE LOWER BOWL</span></div>
+      </div>
+
+      <aside class="control-deck" aria-label="Game controls and status">
+        <div class="readout">
+          <div class="readout-label">CALIPER OPENING <span>mm</span></div>
+          <div class="opening"><span id="openingValue">3.50</span><span class="unit">mm</span></div>
+          <div class="adjust-row">
+            <button class="step-button" id="widthDown" type="button" aria-label="Decrease caliper opening">−</button>
+            <div class="step-track"><span id="stepMarker"></span></div>
+            <button class="step-button" id="widthUp" type="button" aria-label="Increase caliper opening">+</button>
+          </div>
+        </div>
+        <div class="readout note-readout">
+          <div class="readout-label">MALLET PITCH <span>REFERENCE</span></div>
+          <div class="pitch-name" id="pitchName">C4 <small>261.6 Hz</small></div>
+          <div class="micro-copy" id="toleranceText">Part tolerance ±0.06 mm</div>
+        </div>
+        <div class="balance-readout">
+          <div class="balance-head"><span class="readout-label">BEAM BALANCE</span><span id="balanceState">CENTERED</span></div>
+          <div class="balance-track"><span id="balanceMarker"></span></div>
+          <div class="balance-buttons">
+            <button id="balanceLeft" type="button" aria-label="Counterbalance left">← <span>LEFT</span></button>
+            <button id="balanceRight" type="button" aria-label="Counterbalance right"><span>RIGHT</span> →</button>
+          </div>
+        </div>
+        <div class="action-row">
+          <button class="start-button" id="startButton" type="button"><span class="button-icon">▶</span><span id="startLabel">START TRIAL</span></button>
+          <button class="sort-button" id="sortButton" type="button" aria-label="Clamp and sort incoming part">CLAMP <span>↵</span></button>
+        </div>
+      </aside>
+    </section>
+
+    <footer class="helpbar">
+      <div class="hint"><kbd>A</kbd><kbd>D</kbd><span>adjust opening</span></div>
+      <div class="hint"><kbd>←</kbd><kbd>→</kbd><span>steady the beam</span></div>
+      <div class="hint"><kbd>SPACE</kbd><span>clamp at the gate</span></div>
+      <div class="dampener-hint"><span class="seat-icon">◉</span><span>Strike on the <strong>dampener seat</strong> to soften the shock.</span></div>
+    </footer>
+    <div class="footer-line"><span>G1142 · FIELD INSTRUMENTS</span><span>PRECISION IS A KIND OF MUSIC</span></div>
+  </main>
+</body>
+</html>
