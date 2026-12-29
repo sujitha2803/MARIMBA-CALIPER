@@ -459,7 +459,7 @@
     ui.levelProgress.setAttribute('aria-valuemax', String(stageCount));
     ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
     const outcomeText = state.mode === 'complete'
-      ? 'Level complete.'
+      ? `${currentLevel.footName} complete.`
       : state.mode === 'failed'
         ? `Level failed. ${state.failureReason}`
         : '';
@@ -470,7 +470,9 @@
     ui.levelResult.textContent = outcomeText;
     ui.nextLevel.hidden = !(state.mode === 'complete' && currentLevel.id === 1);
     if (state.tutorialHint && state.mode === 'running' && state.part) {
-      const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
+      const stepLabel = currentLevel.id === 1
+        ? state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE'
+        : `NETWORK TINE ${state.stage + 1}`;
       ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
     }
     const balancePercent = clamp(50 + state.tilt * 150, 8, 92);
@@ -530,7 +532,7 @@
           sceneObjects.feeder.state = 'completed';
           state.mode = 'failed';
           state.failureReason = 'The tine passed the gate before it was clamped.';
-          ui.startLabel.textContent = 'RETRY LEVEL';
+          ui.startLabel.textContent = currentLevel.id === 1 ? 'RETRY LEVEL' : 'RETRY LEVEL 2';
           ui.firstHint.classList.add('is-dismissed');
           clearHeldInputs();
         }
@@ -1034,10 +1036,12 @@
     ctx.letterSpacing = '2px';
     ctx.fillText(
       complete
-        ? 'PERCUSSION AMPHITHEATER  ·  BOTH STAGES CLEAR'
+        ? `PERCUSSION AMPHITHEATER  ·  LEVEL ${currentLevel.id} CLEAR`
         : failed
           ? 'PERCUSSION AMPHITHEATER  ·  RETRY AVAILABLE'
-          : 'PERCUSSION AMPHITHEATER  ·  LESSON 01',
+          : currentLevel.id === 1
+            ? 'PERCUSSION AMPHITHEATER  ·  LESSON 01'
+            : 'PERCUSSION AMPHITHEATER  ·  ADVANCED NETWORK',
       W / 2,
       158
     );
@@ -1045,7 +1049,11 @@
     ctx.font = '500 26px "Playfair Display", Georgia, serif';
     ctx.letterSpacing = '0px';
     ctx.fillText(
-      complete ? 'The resonance is found' : failed ? 'The tine passed the gate' : 'Calibrate the two-node vernier',
+      complete
+        ? currentLevel.completionTitle
+        : failed
+          ? 'The tine passed the gate'
+          : currentLevel.introTitle,
       W / 2,
       194
     );
@@ -1053,10 +1061,10 @@
     ctx.font = '10px "DM Sans", sans-serif';
     ctx.fillText(
       complete
-        ? `2 / 2 stages sorted  ·  ${state.score} points  ·  Replay to try again`
+        ? `${getStageCount()} / ${getStageCount()} stages sorted  ·  ${state.score} points  ·  ${currentLevel.id === 1 ? 'Next level or replay' : 'Replay level 2'}`
         : failed
-          ? `${state.failureReason}  Press R or select RETRY LEVEL.`
-          : 'First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm',
+          ? `${state.failureReason}  Press R or select ${currentLevel.id === 1 ? 'RETRY LEVEL' : 'RETRY LEVEL 2'}.`
+          : currentLevel.introText,
       W / 2,
       220
     );
