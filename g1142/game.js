@@ -36,7 +36,6 @@
     opening: 3.5,
     tilt: 0,
     tiltVelocity: 0,
-    integrity: 100,
     score: 0,
     combo: 0,
     total: 0,
@@ -46,6 +45,7 @@
     messageTimer: 0,
     sparks: [],
     lastNote: -1,
+    tutorialHint: true,
     best: Number(localStorage.getItem('g1142-best-score') || 0)
   };
   ui.best.textContent = String(state.best).padStart(4, '0');
@@ -58,21 +58,17 @@
     return Math.round(value / step) * step;
   }
 
-  function dampenerSeated() {
-    const phase = state.elapsed % 5.2;
-    return phase > 1.0 && phase < 2.15;
-  }
-
   function say(message, duration) {
     state.message = message;
     state.messageTimer = duration || 2.1;
   }
 
   function makePart() {
-    let noteIndex = Math.floor(Math.random() * notes.length);
+    const firstTine = state.tutorialHint && state.total === 0;
+    let noteIndex = firstTine ? 0 : Math.floor(Math.random() * notes.length);
     if (noteIndex === state.lastNote) noteIndex = (noteIndex + 1) % notes.length;
     state.lastNote = noteIndex;
-    const target = Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
+    const target = firstTine ? 3.55 : Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
     return {
       x: 1110,
       width: target,
@@ -82,20 +78,21 @@
   }
 
   function startGame() {
-    if (state.mode === 'running') return;
     state.mode = 'running';
     state.elapsed = 0;
     state.tilt = 0;
     state.tiltVelocity = 0;
-    state.integrity = 100;
     state.score = 0;
     state.combo = 0;
     state.total = 0;
+    state.tutorialHint = true;
     state.part = makePart();
     state.spawnIn = 0;
     state.sparks.length = 0;
-    say('Read the tine. Set the jaw. Wait for the gate.', 3);
-    ui.startLabel.textContent = 'RESTART TRIAL';
+    say('First tine · match the two jaw nodes to its marked width.', 3);
+    ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
+    ui.firstHint.classList.remove('is-dismissed');
+    ui.startLabel.textContent = 'RESTART INTRO';
     updateReadouts();
   }
 
@@ -104,9 +101,7 @@
     const next = roundedOpening(clamp(state.opening + direction * step, minOpening, maxOpening));
     if (next === state.opening) return;
     state.opening = next;
-    const seated = dampenerSeated();
-    state.tiltVelocity += direction * (seated ? 0.09 : 0.28);
-    if (!seated) say('Off-seat strike — the beam took the hit.', 1.25);
+    state.tiltVelocity += direction * 0.075;
     updateReadouts();
   }
 
@@ -132,9 +127,12 @@
       state.combo += 1;
       const points = 100 + Math.min(state.combo - 1, 8) * 25;
       state.score += points;
-      state.integrity = Math.min(100, state.integrity + 4);
       say(`IN TOLERANCE  +${points}  ·  ${state.combo} IN A ROW`, 1.8);
       addSparks(gateX, 337, '#d3e67e', 18);
+      if (state.tutorialHint) {
+        state.tutorialHint = false;
+        ui.firstHint.classList.add('is-dismissed');
+      }
       if (state.score > state.best) {
         state.best = state.score;
         localStorage.setItem('g1142-best-score', String(state.best));
@@ -142,20 +140,12 @@
       }
     } else {
       state.combo = 0;
-      state.integrity = Math.max(0, state.integrity - 22);
       say(`OUT OF TOLERANCE  ·  ${difference.toFixed(2)} mm off`, 2);
       addSparks(gateX, 337, '#e88870', 13);
     }
     state.part = null;
     state.spawnIn = 1.05;
-    if (state.integrity <= 0) endGame();
     updateReadouts();
-  }
-
-  function endGame() {
-    state.mode = 'over';
-    say('The crystal has fractured. Reset the trial to tune again.', 999);
-    ui.startLabel.textContent = 'TRY AGAIN';
   }
 
   function addSparks(x, y, color, count) {
@@ -188,21 +178,12 @@
       state.tiltVelocity += -state.tilt * 1.08 * dt;
       state.tiltVelocity *= Math.exp(-1.9 * dt);
       state.tilt = clamp(state.tilt + state.tiltVelocity * dt, -0.3, 0.3);
-      const drift = Math.abs(state.tilt);
-      if (drift > 0.2) state.integrity -= 15 * dt;
-      else if (drift < 0.075) state.integrity = Math.min(100, state.integrity + 2.8 * dt);
-      if (state.integrity <= 0) {
-        state.integrity = 0;
-        endGame();
-      }
-
       if (state.part) {
         state.part.x -= 126 * dt;
         if (state.part.x < gateX - 115) {
           state.part = null;
           state.total += 1;
           state.combo = 0;
-          state.integrity = Math.max(0, state.integrity - 18);
           state.spawnIn = 0.7;
           say('Missed the gate — one tine lost.', 1.7);
         }

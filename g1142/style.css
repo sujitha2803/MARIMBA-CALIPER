@@ -49,6 +49,9 @@ h1 em { color: #d6bb84; font-family: 'Playfair Display', Georgia, serif; font-we
 .canvas-wrap { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; background: #17231e; }
 canvas { display: block; width: min(100%, 960px); aspect-ratio: 16 / 9; height: auto; touch-action: manipulation; }
 .canvas-label { position: absolute; top: 14px; left: 16px; right: 16px; display: flex; justify-content: space-between; color: rgba(226, 233, 213, .48); font-size: 8px; pointer-events: none; }
+.first-interaction-hint { position: absolute; z-index: 2; top: 40%; left: 50%; display: flex; align-items: center; gap: 11px; max-width: calc(100% - 24px); padding: 9px 13px; border: 1px solid rgba(216, 236, 145, .72); border-radius: 4px; background: rgba(12, 24, 21, .94); box-shadow: 0 7px 24px rgba(0, 0, 0, .35); color: #e7edd4; font: 9px 'DM Mono', monospace; letter-spacing: .04em; white-space: nowrap; pointer-events: none; transform: translate(-50%, -50%); transition: opacity .24s ease, transform .24s ease, visibility .24s ease; }
+.first-interaction-hint::before { content: ''; width: 7px; height: 7px; flex: 0 0 7px; border: 1px solid var(--acid); border-radius: 50%; box-shadow: 0 0 10px rgba(211, 230, 126, .4); }
+.first-interaction-hint.is-dismissed { visibility: hidden; opacity: 0; transform: translate(-50%, -42%); }
 
 .control-deck { display: flex; flex-direction: column; border-left: 1px solid var(--line); background: linear-gradient(160deg, #1d2b25, #17221f 70%); }
 .readout { padding: 17px 17px 15px; border-bottom: 1px solid var(--line); }
@@ -119,6 +122,7 @@ kbd { display: inline-grid; min-width: 18px; height: 18px; place-items: center; 
   .helpbar { gap: 8px 11px; }
   .hint { font-size: 8px; }
   .dampener-hint { width: 100%; font-size: 8px; }
+  .first-interaction-hint { gap: 7px; padding: 8px 9px; font-size: 7px; white-space: normal; text-align: center; }
   .footer-line { font-size: 6px; }
 }
 
