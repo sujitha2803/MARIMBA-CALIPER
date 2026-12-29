@@ -64,6 +64,7 @@
       resetValue: { position: { x: 1110, y: 332 }, width: 3.65, noteIndex: 0 }
     }
   };
+  const heldAdjustments = new Map();
   const notes = [
     ['C4', '261.6 Hz'], ['D4', '293.7 Hz'], ['E4', '329.6 Hz'],
     ['G4', '392.0 Hz'], ['A4', '440.0 Hz'], ['C5', '523.3 Hz']
@@ -84,6 +85,7 @@
     dampenerHitTimer: 0,
     beamStateTimer: 0,
     gateFeedbackTimer: 0,
+    adjustRepeat: 0,
     spawnIn: 0.7,
     message: 'A new tone is waiting in the dark.',
     messageTimer: 0,
@@ -113,6 +115,22 @@
     state.messageTimer = duration || 2.1;
   }
 
+  function beginHeldAdjustment(source, direction) {
+    if (state.mode !== 'running') return;
+    heldAdjustments.set(source, direction);
+    state.adjustRepeat = 0.18;
+    changeOpening(direction);
+  }
+
+  function releaseHeldAdjustment(source) {
+    heldAdjustments.delete(source);
+  }
+
+  function clearHeldInputs() {
+    heldAdjustments.clear();
+    state.adjustRepeat = 0;
+  }
+
   function makePart() {
     const firstTine = state.tutorialHint && state.total === 0;
     let noteIndex = firstTine ? sceneObjects.feeder.resetValue.noteIndex : Math.floor(Math.random() * notes.length);
@@ -140,6 +158,7 @@
   }
 
   function resetScene() {
+    clearHeldInputs();
     state.mode = 'ready';
     state.elapsed = sceneObjects.dampeners.resetValue.phase;
     state.opening = sceneObjects.vernier.resetValue.opening;
@@ -154,6 +173,7 @@
     state.dampenerHitTimer = 0;
     state.beamStateTimer = 0;
     state.gateFeedbackTimer = 0;
+    state.adjustRepeat = 0;
     state.spawnIn = 0.7;
     state.message = '';
     state.messageTimer = 0;
@@ -295,6 +315,12 @@
   function update(dt) {
     if (state.mode === 'running') {
       state.elapsed += dt;
+      state.adjustRepeat = Math.max(0, state.adjustRepeat - dt);
+      if (heldAdjustments.size > 0 && state.adjustRepeat <= 0) {
+        const direction = Array.from(heldAdjustments.values()).reduce((sum, value) => sum + value, 0);
+        if (direction !== 0) changeOpening(Math.sign(direction));
+        state.adjustRepeat = 0.13;
+      }
       state.tiltVelocity += -state.tilt * 1.08 * dt;
       state.tiltVelocity *= Math.exp(-1.9 * dt);
       state.tilt = clamp(state.tilt + state.tiltVelocity * dt, -0.3, 0.3);
@@ -841,8 +867,19 @@
       sceneObjects.feeder.state = 'selected';
       say(`TINE SELECTED  ·  ${state.part.shape.widthMm.toFixed(2)} mm`, 1.25);
     } else {
-      changeOpening(x < gateX ? -1 : 1);
+      beginHeldAdjustment(`pointer:${event.pointerId}`, x < gateX ? -1 : 1);
     }
+  }
+
+  function bindJawButton(button, direction) {
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      beginHeldAdjustment(`pointer:${event.pointerId}`, direction);
+    });
+    button.addEventListener('click', (event) => {
+      if (event.detail === 0) changeOpening(direction);
+    });
   }
 
   function frame(timestamp) {
@@ -853,23 +890,39 @@
     requestAnimationFrame(frame);
   }
 
-  document.getElementById('widthDown').addEventListener('click', () => changeOpening(-1));
-  document.getElementById('widthUp').addEventListener('click', () => changeOpening(1));
+  bindJawButton(document.getElementById('widthDown'), -1);
+  bindJawButton(document.getElementById('widthUp'), 1);
   document.getElementById('balanceLeft').addEventListener('click', () => balance(-1));
   document.getElementById('balanceRight').addEventListener('click', () => balance(1));
   document.getElementById('sortButton').addEventListener('click', sortPart);
   document.getElementById('resetButton').addEventListener('click', resetScene);
   canvas.addEventListener('pointerdown', handleCanvasPointer);
+  window.addEventListener('pointerup', (event) => releaseHeldAdjustment(`pointer:${event.pointerId}`));
+  window.addEventListener('pointercancel', (event) => releaseHeldAdjustment(`pointer:${event.pointerId}`));
+  window.addEventListener('blur', clearHeldInputs);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearHeldInputs();
+  });
   ui.start.addEventListener('click', startGame);
   document.addEventListener('keydown', (event) => {
+    const buttonFocused = event.target instanceof Element && event.target.closest('button');
+    if (buttonFocused && (event.key === ' ' || event.key === 'Enter')) return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) event.preventDefault();
     if (event.repeat) return;
-    if (event.key === 'a' || event.key === 'A' || event.key === 'ArrowDown') changeOpening(-1);
-    if (event.key === 'd' || event.key === 'D' || event.key === 'ArrowUp') changeOpening(1);
+    const decrease = event.key === 'a' || event.key === 'A' || event.key === 'ArrowDown';
+    const increase = event.key === 'd' || event.key === 'D' || event.key === 'ArrowUp';
+    if (decrease || increase) {
+      event.preventDefault();
+      beginHeldAdjustment(`keyboard:${event.code}`, decrease ? -1 : 1);
+      return;
+    }
     if (event.key === 'ArrowLeft') balance(-1);
     if (event.key === 'ArrowRight') balance(1);
     if (event.key === ' ' || event.key === 'Enter') sortPart();
     if (event.key === 'r' || event.key === 'R') resetScene();
+  });
+  document.addEventListener('keyup', (event) => {
+    releaseHeldAdjustment(`keyboard:${event.code}`);
   });
 
   updateReadouts();

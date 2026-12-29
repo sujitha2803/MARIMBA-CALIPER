@@ -60,7 +60,7 @@ canvas { display: block; width: min(100%, 960px); aspect-ratio: 16 / 9; height: 
 .opening { margin-top: 7px; color: var(--acid); font: 500 32px/1 'DM Mono', monospace; letter-spacing: -.08em; }
 .opening .unit { margin-left: 6px; color: #829286; font-size: 11px; letter-spacing: 0; }
 .adjust-row { display: flex; align-items: center; gap: 10px; margin-top: 13px; }
-.step-button { width: 25px; height: 24px; padding: 0; border: 1px solid rgba(226, 232, 212, .2); border-radius: 4px; background: transparent; color: #d5dfcc; font: 17px/1 'DM Sans', sans-serif; cursor: pointer; }
+.step-button { width: 25px; height: 24px; padding: 0; border: 1px solid rgba(226, 232, 212, .2); border-radius: 4px; background: transparent; color: #d5dfcc; font: 17px/1 'DM Sans', sans-serif; cursor: pointer; touch-action: none; user-select: none; }
 .step-button:hover, .balance-buttons button:hover { border-color: var(--acid); color: var(--acid); }
 .step-track, .balance-track { position: relative; height: 3px; flex: 1; border-radius: 2px; background: #34443b; }
 .step-track::before { content: ''; position: absolute; inset: -3px 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(185, 202, 177, .38) calc(10% - 1px) 10%); }
