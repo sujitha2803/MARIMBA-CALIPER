@@ -118,6 +118,7 @@
         centeredPayloadTilt: 0.035,
         driftingPayloadTilt: 0.12,
         maxPayloadTilt: 0.28,
+        payloadDropGraceSec: 0.65,
         incomingPartSpeed: 158,
         jawSway: { offBeat: 0.24, active: 0.42, recovery: 0.075 }
       },
@@ -203,6 +204,7 @@
     offCenterBlocks: 0,
     activeSurgeBlocks: 0,
     payloadDropped: false,
+    payloadEdgeTimer: 0,
     lastGateIssue: null,
     sparks: [],
     lastNote: -1,
@@ -381,6 +383,7 @@
     state.offCenterBlocks = 0;
     state.activeSurgeBlocks = 0;
     state.payloadDropped = false;
+    state.payloadEdgeTimer = 0;
     state.lastGateIssue = null;
     state.sparks.length = 0;
     state.lastNote = -1;
@@ -838,18 +841,28 @@
       state.tiltVelocity += -state.tilt * 1.08 * dt;
       state.tiltVelocity *= Math.exp(-1.9 * dt);
       state.tilt = clamp(state.tilt + state.tiltVelocity * dt, -0.3, 0.3);
-      if (typeof currentLevel.limits.maxPayloadTilt === 'number'
-        && Math.abs(state.tilt) >= currentLevel.limits.maxPayloadTilt) {
-        state.payloadDropped = true;
-        state.lastGateIssue = {
-          kind: 'crystal',
-          title: 'Crystal payload dropped',
-          reason: `Fragile crystal slipped off the tilting beam (tilt ${Math.abs(state.tilt).toFixed(3)} reached ±${currentLevel.limits.maxPayloadTilt.toFixed(3)}).`
-        };
-        sceneObjects.payload.state = 'selected';
-        addSparks(sceneObjects.payload.position.x, sceneObjects.payload.position.y, '#e88870', 18);
-        finishRun('failed', state.lastGateIssue.title, state.lastGateIssue.reason);
-        return;
+      if (typeof currentLevel.limits.maxPayloadTilt === 'number') {
+        const edgeGrace = currentLevel.limits.payloadDropGraceSec || 0.65;
+        if (Math.abs(state.tilt) >= currentLevel.limits.maxPayloadTilt) {
+          state.payloadEdgeTimer += dt;
+          if (state.payloadEdgeTimer < edgeGrace && state.messageTimer <= 0.2) {
+            say('Crystal slipping at beam edge · counterbalance now.', 0.6);
+          }
+          if (state.payloadEdgeTimer >= edgeGrace) {
+            state.payloadDropped = true;
+            state.lastGateIssue = {
+              kind: 'crystal',
+              title: 'Crystal payload dropped',
+              reason: `Fragile crystal slipped off the tilting beam (tilt ${Math.abs(state.tilt).toFixed(3)} held at ±${currentLevel.limits.maxPayloadTilt.toFixed(3)}).`
+            };
+            sceneObjects.payload.state = 'selected';
+            addSparks(sceneObjects.payload.position.x, sceneObjects.payload.position.y, '#e88870', 18);
+            finishRun('failed', state.lastGateIssue.title, state.lastGateIssue.reason);
+            return;
+          }
+        } else {
+          state.payloadEdgeTimer = Math.max(0, state.payloadEdgeTimer - dt * 2.5);
+        }
       }
       state.dampenerHitTimer = Math.max(0, state.dampenerHitTimer - dt);
       state.beamStateTimer = Math.max(0, state.beamStateTimer - dt);
