@@ -79,13 +79,15 @@ canvas { display: block; width: min(100%, 960px); aspect-ratio: 16 / 9; height: 
 .balance-buttons button { flex: 1; display: flex; justify-content: space-between; align-items: center; padding: 6px 7px; border: 1px solid rgba(226, 232, 212, .13); border-radius: 3px; background: rgba(11, 18, 15, .16); color: #a4b09f; font: 11px 'DM Mono', monospace; cursor: pointer; }
 .balance-buttons button span { font-size: 7px; letter-spacing: .09em; }
 .action-row { display: flex; gap: 8px; margin-top: auto; padding: 14px 14px 15px; }
-.start-button, .sort-button { height: 41px; border: 0; border-radius: 4px; cursor: pointer; font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: .1em; }
+.start-button, .sort-button, .reset-button { height: 41px; border: 0; border-radius: 4px; cursor: pointer; font-family: 'DM Mono', monospace; font-size: 9px; letter-spacing: .1em; }
 .start-button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 9px; background: var(--acid); color: #18231b; font-weight: 500; }
 .start-button:hover { background: #e1ef9c; }
 .button-icon { font-size: 10px; }
 .sort-button { width: 82px; border: 1px solid rgba(226, 232, 212, .2); background: #26352d; color: #e4e6d7; }
 .sort-button:hover { border-color: var(--gold); color: var(--gold); }
 .sort-button span { margin-left: 4px; color: #819087; font-size: 8px; }
+.reset-button { width: 48px; border: 1px solid rgba(226, 232, 212, .16); background: transparent; color: #9da99c; font-size: 8px; }
+.reset-button:hover { border-color: var(--coral); color: #f0aa95; }
 
 .helpbar { min-height: 43px; display: flex; align-items: center; gap: 23px; padding: 9px 2px 8px; border-bottom: 1px solid var(--line); }
 .hint { display: flex; align-items: center; gap: 4px; color: #87958a; font-size: 9px; white-space: nowrap; }
@@ -118,7 +120,7 @@ kbd { display: inline-grid; min-width: 18px; height: 18px; place-items: center; 
   .readout { padding: 13px 12px; }
   .opening { font-size: 27px; }
   .balance-readout { padding: 12px; }
-  .action-row { padding: 11px; }
+  .action-row { grid-column: 1 / -1; padding: 11px; }
   .helpbar { gap: 8px 11px; }
   .hint { font-size: 8px; }
   .dampener-hint { width: 100%; font-size: 8px; }

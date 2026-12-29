@@ -26,6 +26,44 @@
   const maxOpening = 4.8;
   const step = 0.05;
   const tolerance = 0.06;
+  const sceneObjects = {
+    vernier: {
+      position: { x: gateX, y: 332 },
+      shape: { type: 'two-node-vernier', scaleLength: 244, jawLength: 105, nodeRadius: 7 },
+      state: 'idle',
+      resetValue: { position: { x: gateX, y: 332 }, opening: 3.5 }
+    },
+    beam: {
+      position: { x: 596, y: 466 },
+      shape: { type: 'tilting-balance', width: 516, height: 24 },
+      state: 'idle',
+      resetValue: { position: { x: 596, y: 466 }, tilt: 0, velocity: 0 }
+    },
+    payload: {
+      position: { x: 596, y: 418 },
+      shape: { type: 'fragile-crystal', radius: 31 },
+      state: 'idle',
+      resetValue: { position: { x: 596, y: 418 }, offset: 0 }
+    },
+    dampeners: {
+      position: { x: gateX, y: 292 },
+      shape: { type: 'acoustic-dampener-pair', spacing: 134, radius: 9 },
+      state: 'idle',
+      resetValue: { position: { x: gateX, y: 292 }, phase: 0, period: 5.2, seatStart: 1, seatLength: 1.15 }
+    },
+    gate: {
+      position: { x: gateX, y: 324 },
+      shape: { type: 'clamp-gate', width: 156, height: 129 },
+      state: 'idle',
+      resetValue: { position: { x: gateX, y: 324 } }
+    },
+    feeder: {
+      position: { x: 1110, y: 332 },
+      shape: { type: 'bronze-tine', widthScale: 26, height: 26 },
+      state: 'idle',
+      resetValue: { position: { x: 1110, y: 332 }, width: 3.65, noteIndex: 0 }
+    }
+  };
   const notes = [
     ['C4', '261.6 Hz'], ['D4', '293.7 Hz'], ['E4', '329.6 Hz'],
     ['G4', '392.0 Hz'], ['A4', '440.0 Hz'], ['C5', '523.3 Hz']
@@ -41,6 +79,11 @@
     combo: 0,
     total: 0,
     part: null,
+    completedPart: null,
+    completedPartTimer: 0,
+    dampenerHitTimer: 0,
+    beamStateTimer: 0,
+    gateFeedbackTimer: 0,
     spawnIn: 0.7,
     message: 'A new tone is waiting in the dark.',
     messageTimer: 0,
@@ -59,6 +102,12 @@
     return Math.round(value / step) * step;
   }
 
+  function dampenerSeated() {
+    const cycle = sceneObjects.dampeners.resetValue;
+    const phase = (state.elapsed + cycle.phase) % cycle.period;
+    return phase >= cycle.seatStart && phase < cycle.seatStart + cycle.seatLength;
+  }
+
   function say(message, duration) {
     state.message = message;
     state.messageTimer = duration || 2.1;
@@ -66,35 +115,73 @@
 
   function makePart() {
     const firstTine = state.tutorialHint && state.total === 0;
-    let noteIndex = firstTine ? 0 : Math.floor(Math.random() * notes.length);
+    let noteIndex = firstTine ? sceneObjects.feeder.resetValue.noteIndex : Math.floor(Math.random() * notes.length);
     if (noteIndex === state.lastNote) noteIndex = (noteIndex + 1) % notes.length;
     state.lastNote = noteIndex;
-    const target = firstTine ? 3.55 : Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
+    const target = firstTine ? sceneObjects.feeder.resetValue.width : Math.round((2.35 + Math.random() * 2.25) * 20) / 20;
     return {
-      x: 1110,
-      width: target,
-      note: notes[noteIndex],
-      wobble: Math.random() * Math.PI * 2
+      id: 'incoming-tine',
+      position: { ...sceneObjects.feeder.resetValue.position },
+      shape: {
+        type: sceneObjects.feeder.shape.type,
+        widthMm: target,
+        widthScale: sceneObjects.feeder.shape.widthScale,
+        height: sceneObjects.feeder.shape.height,
+        note: notes[noteIndex],
+        wobble: Math.random() * Math.PI * 2
+      },
+      state: 'idle',
+      resetValue: {
+        position: { ...sceneObjects.feeder.resetValue.position },
+        widthMm: target,
+        noteIndex
+      }
     };
   }
 
-  function startGame() {
-    state.mode = 'running';
-    state.elapsed = 0;
-    state.tilt = 0;
-    state.tiltVelocity = 0;
+  function resetScene() {
+    state.mode = 'ready';
+    state.elapsed = sceneObjects.dampeners.resetValue.phase;
+    state.opening = sceneObjects.vernier.resetValue.opening;
+    state.tilt = sceneObjects.beam.resetValue.tilt;
+    state.tiltVelocity = sceneObjects.beam.resetValue.velocity;
     state.score = 0;
     state.combo = 0;
     state.total = 0;
-    state.tutorialHint = true;
+    state.part = null;
+    state.completedPart = null;
+    state.completedPartTimer = 0;
+    state.dampenerHitTimer = 0;
+    state.beamStateTimer = 0;
+    state.gateFeedbackTimer = 0;
+    state.spawnIn = 0.7;
+    state.message = '';
+    state.messageTimer = 0;
+    state.sparks.length = 0;
     state.lastNote = -1;
+    state.tutorialHint = true;
+    for (const object of Object.values(sceneObjects)) {
+      object.position = { ...object.resetValue.position };
+      object.state = 'idle';
+    }
+    sceneObjects.gate.shape.result = null;
+    ui.firstHint.classList.add('is-dismissed');
+    ui.startLabel.textContent = 'START TRIAL';
+    updateReadouts();
+    draw();
+  }
+
+  function startGame() {
+    resetScene();
+    state.mode = 'running';
+    state.elapsed = 0;
     state.part = makePart();
     state.spawnIn = 0;
-    state.sparks.length = 0;
     say('A bronze tine is rolling in.', 2);
-    ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
+    ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
     ui.firstHint.classList.remove('is-dismissed');
     ui.startLabel.textContent = 'RESTART INTRO';
+    sceneObjects.feeder.state = 'idle';
     updateReadouts();
   }
 
@@ -103,34 +190,59 @@
     const next = roundedOpening(clamp(state.opening + direction * step, minOpening, maxOpening));
     if (next === state.opening) return;
     state.opening = next;
-    state.tiltVelocity += direction * 0.075;
+    const seated = dampenerSeated();
+    state.tiltVelocity += direction * (seated ? 0.075 : 0.24);
+    state.dampenerHitTimer = seated ? 0.65 : 0;
+    state.beamStateTimer = 0.45;
+    sceneObjects.beam.state = 'selected';
+    sceneObjects.payload.state = 'selected';
+    sceneObjects.dampeners.state = seated ? 'completed' : 'idle';
+    sceneObjects.vernier.state = state.part && Math.abs(state.opening - state.part.shape.widthMm) <= tolerance
+      ? 'completed'
+      : 'selected';
+    if (!seated) say('Off-beat adjustment · the beam sways more.', 1.3);
     updateReadouts();
   }
 
   function balance(direction) {
     if (state.mode !== 'running') return;
     state.tiltVelocity += direction * 0.48;
+    state.beamStateTimer = 0.55;
+    sceneObjects.beam.state = 'selected';
+    sceneObjects.payload.state = 'selected';
     addSparks(W / 2 + direction * 32, 365, '#d3e67e', 5);
   }
 
   function sortPart() {
     if (state.mode !== 'running') return;
+    sceneObjects.gate.state = 'selected';
+    state.gateFeedbackTimer = 0.45;
     if (!state.part) {
       say('No tine at the gate yet.', 1.3);
       return;
     }
-    if (Math.abs(state.part.x - gateX) > 102) {
-      say(state.part.x > gateX ? 'Hold — let the tine reach the gate.' : 'Too late — the tine passed the gate.', 1.25);
+    if (Math.abs(state.part.position.x - gateX) > 102) {
+      say(state.part.position.x > gateX ? 'Hold — let the tine reach the gate.' : 'Too late — the tine passed the gate.', 1.25);
       return;
     }
     state.total += 1;
-    const difference = Math.abs(state.opening - state.part.width);
+    const resolvedPart = state.part;
+    const difference = Math.abs(state.opening - resolvedPart.shape.widthMm);
+    resolvedPart.position.x = gateX;
+    resolvedPart.state = 'completed';
+    resolvedPart.shape.result = difference <= tolerance ? 'accepted' : 'rejected';
+    sceneObjects.gate.shape.result = resolvedPart.shape.result;
+    state.completedPart = resolvedPart;
+    state.completedPartTimer = 0.7;
+    sceneObjects.gate.state = 'completed';
+    state.gateFeedbackTimer = 0.7;
     if (difference <= tolerance) {
       state.combo += 1;
       const points = 100 + Math.min(state.combo - 1, 8) * 25;
       state.score += points;
       say(`IN TOLERANCE  +${points}  ·  ${state.combo} IN A ROW`, 1.8);
       addSparks(gateX, 337, '#d3e67e', 18);
+      sceneObjects.vernier.state = 'completed';
       if (state.tutorialHint) {
         state.tutorialHint = false;
         ui.firstHint.classList.add('is-dismissed');
@@ -144,7 +256,9 @@
       state.combo = 0;
       say(`OUT OF TOLERANCE  ·  ${difference.toFixed(2)} mm off`, 2);
       addSparks(gateX, 337, '#e88870', 13);
+      sceneObjects.vernier.state = 'selected';
     }
+    sceneObjects.feeder.state = 'completed';
     state.part = null;
     state.spawnIn = 1.05;
     updateReadouts();
@@ -164,12 +278,12 @@
   function updateReadouts() {
     ui.opening.textContent = state.opening.toFixed(2);
     ui.marker.style.left = `${((state.opening - minOpening) / (maxOpening - minOpening)) * 100}%`;
-    const note = state.part ? state.part.note : ['C4', '261.6 Hz'];
+    const note = state.part ? state.part.shape.note : ['C4', '261.6 Hz'];
     ui.pitch.innerHTML = `${note[0]} <small>${note[1]}</small>`;
     ui.tolerance.textContent = `Part tolerance ±${tolerance.toFixed(2)} mm`;
     if (state.tutorialHint && state.mode === 'running' && state.part) {
       const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
-      ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
+      ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
     }
     const balancePercent = clamp(50 + state.tilt * 150, 8, 92);
     ui.balanceMarker.style.left = `${balancePercent}%`;
@@ -184,18 +298,49 @@
       state.tiltVelocity += -state.tilt * 1.08 * dt;
       state.tiltVelocity *= Math.exp(-1.9 * dt);
       state.tilt = clamp(state.tilt + state.tiltVelocity * dt, -0.3, 0.3);
+      state.dampenerHitTimer = Math.max(0, state.dampenerHitTimer - dt);
+      state.beamStateTimer = Math.max(0, state.beamStateTimer - dt);
+      state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
+      if (state.gateFeedbackTimer <= 0) sceneObjects.gate.state = 'idle';
+      state.completedPartTimer = Math.max(0, state.completedPartTimer - dt);
+      const seated = dampenerSeated();
+      if (state.dampenerHitTimer <= 0) sceneObjects.dampeners.state = seated ? 'selected' : 'idle';
+      if (state.beamStateTimer <= 0 && sceneObjects.beam.state === 'selected') {
+        sceneObjects.beam.state = 'idle';
+      }
+      if (sceneObjects.beam.state === 'completed' && Math.abs(state.tilt) >= 0.035) {
+        sceneObjects.beam.state = 'idle';
+        sceneObjects.payload.state = 'idle';
+      }
+      if (sceneObjects.payload.state === 'selected' && Math.abs(state.tilt) < 0.035 && Math.abs(state.tiltVelocity) < 0.06) {
+        sceneObjects.beam.state = 'completed';
+        sceneObjects.payload.state = 'completed';
+      }
+      if (state.completedPartTimer <= 0) state.completedPart = null;
+      sceneObjects.payload.position.x = sceneObjects.beam.position.x - state.tilt * 395;
+      sceneObjects.payload.position.y = sceneObjects.beam.position.y - 48 + Math.sin(state.elapsed * 2.4) * 2;
       if (state.part) {
-        state.part.x -= 126 * dt;
-        if (state.part.x < gateX - 115) {
+        state.part.position.x -= 126 * dt;
+        if (state.part.position.x < gateX - 115) {
+          state.completedPart = state.part;
+          state.completedPart.position.x = gateX;
+          state.completedPart.state = 'completed';
+          state.completedPart.shape.result = 'missed';
+          state.completedPartTimer = 0.45;
           state.part = null;
           state.total += 1;
           state.combo = 0;
+          sceneObjects.feeder.state = 'completed';
           state.spawnIn = 0.7;
           say('Missed the gate — one tine lost.', 1.7);
         }
       } else {
         state.spawnIn -= dt;
-        if (state.spawnIn <= 0) state.part = makePart();
+        if (state.spawnIn <= 0) {
+          state.part = makePart();
+          sceneObjects.feeder.state = 'idle';
+          sceneObjects.vernier.state = 'idle';
+        }
       }
       if (state.messageTimer > 0) state.messageTimer -= dt;
     }
@@ -286,6 +431,12 @@
   }
 
   function drawStatus() {
+    const cycle = sceneObjects.dampeners.resetValue;
+    const phase = (state.elapsed + cycle.phase) % cycle.period;
+    const seated = sceneObjects.dampeners.state === 'selected' || sceneObjects.dampeners.state === 'completed';
+    const seatProgress = clamp(phase / cycle.period, 0, 1);
+    const seatColor = sceneObjects.dampeners.state === 'completed' ? '#f0c77c' : seated ? '#d3e67e' : '#9da99c';
+
     ctx.save();
     roundedRect(39, 48, 277, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
     ctx.fillStyle = '#b1c6b5';
@@ -319,11 +470,53 @@
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '1.4px';
     ctx.fillText('ACOUSTIC DAMPENERS', 585, 70);
-    ctx.fillStyle = '#d1b877';
+    ctx.fillStyle = seatColor;
     ctx.font = 'bold 10px "DM Mono", monospace';
     ctx.letterSpacing = '1px';
-    ctx.fillText('STANDBY  ·  INTRO ONLY', 585, 91);
+    const status = state.mode === 'ready'
+      ? 'READY · CYCLE AT TRIAL START'
+      : sceneObjects.dampeners.state === 'completed'
+        ? 'DAMPENED · CLEAN STRIKE'
+        : seated
+          ? 'SEATED · SAFE TO TUNE'
+          : 'OFF-BEAT · WAIT FOR SEAT';
+    ctx.fillText(status, 585, 91);
+    roundedRect(386, 99, 398, 3, 1, '#283d38');
+    roundedRect(386, 99, 398 * seatProgress, 3, 1, seatColor);
     ctx.textAlign = 'left';
+    ctx.restore();
+  }
+
+  function drawDampeners() {
+    const object = sceneObjects.dampeners;
+    const completed = object.state === 'completed';
+    const seated = object.state === 'selected' || completed;
+    const color = completed ? '#f0c77c' : seated ? '#d3e67e' : '#667b70';
+    const pulse = seated ? 0.55 + Math.sin(state.elapsed * 8) * 0.2 : 0.18;
+    ctx.save();
+    for (const side of [-1, 1]) {
+      const x = object.position.x + side * object.shape.spacing;
+      const y = object.position.y;
+      roundedRect(x - 9, y - 15, 18, 30, 5, '#263d37', color);
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, object.shape.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      if (seated) {
+        ctx.globalAlpha = pulse;
+        ctx.beginPath();
+        ctx.arc(x, y, 16, -Math.PI * .7, Math.PI * .7);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
     ctx.restore();
   }
 
@@ -346,8 +539,12 @@
     rail.addColorStop(1, '#344c43');
     roundedRect(77, 318, 1046, 28, 8, rail, 'rgba(235, 219, 167, .75)');
     roundedRect(94, 326, 1012, 4, 2, '#f0d99d');
-    roundedRect(gateX - 78, 260, 156, 129, 7, 'rgba(95, 159, 122, .12)', 'rgba(174, 218, 163, .62)');
-    ctx.strokeStyle = 'rgba(223, 237, 191, .58)';
+    const gate = sceneObjects.gate;
+    const gateColor = gate.state === 'completed'
+      ? gate.shape.result === 'rejected' ? '#e88870' : '#d3e67e'
+      : gate.state === 'selected' ? '#f0c77c' : '#aed6a1';
+    roundedRect(gate.position.x - gate.shape.width / 2, 260, gate.shape.width, gate.shape.height, 7, 'rgba(95, 159, 122, .12)', gateColor);
+    ctx.strokeStyle = gateColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(gateX - 78, 271);
@@ -367,7 +564,7 @@
 
     const lights = 8;
     for (let i = 0; i < lights; i += 1) {
-      const lit = state.part && i < Math.max(0, lights - Math.ceil((state.part.x - gateX) / 125));
+      const lit = state.part && i < Math.max(0, lights - Math.ceil((state.part.position.x - gateX) / 125));
       ctx.beginPath();
       ctx.arc(101 + i * 16, 356, 2.5, 0, Math.PI * 2);
       ctx.fillStyle = lit ? '#d5ef9a' : 'rgba(208, 221, 193, .38)';
@@ -378,48 +575,59 @@
   }
 
   function drawPart() {
-    if (!state.part) return;
-    const part = state.part;
-    const pulse = Math.sin(state.elapsed * 5 + part.wobble) * 2;
-    const x = part.x;
-    const y = 332 + pulse;
-    const scaledWidth = part.width * 26;
+    const part = state.part || state.completedPart;
+    if (!part) return;
+    const completed = part.state === 'completed';
+    const selected = part.state === 'selected';
+    const pulse = completed ? 0 : Math.sin(state.elapsed * 5 + part.shape.wobble) * 2;
+    const x = part.position.x;
+    const y = part.position.y + pulse;
+    const scaledWidth = part.shape.widthMm * part.shape.widthScale;
+    const body = completed
+      ? part.shape.result === 'accepted' ? ['#d7f0a3', '#78be8c', '#397e69'] : ['#ffc2a3', '#d67c62', '#874b43']
+      : selected ? ['#d6f5dd', '#72c7ba', '#347d78'] : ['#ffe2a0', '#d69a4c', '#8a5734'];
+    const edge = completed ? part.shape.result === 'accepted' ? '#efffc4' : '#ffccac' : selected ? '#b9fff0' : '#ffe8ad';
     ctx.save();
-    ctx.shadowColor = 'rgba(255, 190, 96, .55)';
-    ctx.shadowBlur = 22;
+    ctx.shadowColor = edge;
+    ctx.shadowBlur = selected || completed ? 22 : 14;
     const bronze = ctx.createLinearGradient(x, y - 25, x, y + 20);
-    bronze.addColorStop(0, '#ffe2a0');
-    bronze.addColorStop(.4, '#d69a4c');
-    bronze.addColorStop(1, '#8a5734');
-    roundedRect(x - scaledWidth / 2, y - 13, scaledWidth, 26, 5, bronze, '#ffe8ad');
+    bronze.addColorStop(0, body[0]);
+    bronze.addColorStop(.45, body[1]);
+    bronze.addColorStop(1, body[2]);
+    roundedRect(x - scaledWidth / 2, y - part.shape.height / 2, scaledWidth, part.shape.height, 5, bronze, edge);
     ctx.shadowBlur = 0;
-    roundedRect(x - scaledWidth / 2 + 7, y - 10, Math.max(5, scaledWidth - 14), 3, 2, 'rgba(255, 242, 205, .9)');
+    roundedRect(x - scaledWidth / 2 + 7, y - part.shape.height / 2 + 3, Math.max(5, scaledWidth - 14), 3, 2, edge);
     roundedRect(x - 3, y - 7, 6, 14, 2, '#182621');
     ctx.fillStyle = '#fff2cd';
     ctx.font = '10px "DM Mono", monospace';
     ctx.textAlign = 'center';
-    ctx.fillText(`${part.width.toFixed(2)} mm`, x, y - 25);
+    ctx.fillText(`${part.shape.widthMm.toFixed(2)} mm`, x, y - 25);
     ctx.fillStyle = '#f0cc88';
     ctx.font = '8px "DM Mono", monospace';
     ctx.letterSpacing = '1px';
-    ctx.fillText(`${part.note[0]} TINE`, x, y + 32);
+    ctx.fillText(`${part.shape.note[0]} TINE`, x, y + 32);
     ctx.restore();
   }
 
   function drawCaliper() {
-    const x = gateX;
-    const y = 332;
+    const object = sceneObjects.vernier;
+    const x = object.position.x;
+    const y = object.position.y;
     const nodeGap = state.opening * 26;
     const leftNode = x - nodeGap / 2;
     const rightNode = x + nodeGap / 2;
+    const selected = object.state === 'selected';
+    const completed = object.state === 'completed';
+    const nodeFill = completed ? '#e6f4a8' : selected ? '#ffe4a3' : '#ecf6c5';
+    const nodeEdge = completed ? '#d3e67e' : selected ? '#f0c77c' : '#c1d5b6';
     ctx.save();
-    ctx.shadowColor = 'rgba(132, 229, 194, .34)';
+    ctx.shadowColor = completed ? '#d3e67e' : selected ? '#f0c77c' : 'rgba(132, 229, 194, .34)';
     ctx.shadowBlur = 15;
     const scale = ctx.createLinearGradient(0, 247, 0, 267);
-    scale.addColorStop(0, '#b7cbb0');
+    scale.addColorStop(0, completed ? '#e5f0bd' : selected ? '#eed8a6' : '#b7cbb0');
     scale.addColorStop(.38, '#536b5f');
     scale.addColorStop(1, '#273d37');
-    roundedRect(x - 122, 247, 244, 20, 4, scale, '#c1d5b6');
+    roundedRect(x - object.shape.scaleLength / 2, 247, object.shape.scaleLength, 20, 4, scale, nodeEdge);
     ctx.shadowBlur = 0;
     ctx.strokeStyle = 'rgba(20, 38, 34, .9)';
     ctx.lineWidth = 1;
@@ -435,17 +643,17 @@
     steel.addColorStop(0, '#556f63');
     steel.addColorStop(.45, '#d5e0bb');
     steel.addColorStop(1, '#718a72');
-    roundedRect(leftNode - 14, 270, 15, 105, 4, steel, '#d7e4c4');
-    roundedRect(rightNode - 1, 270, 15, 105, 4, steel, '#d7e4c4');
-    roundedRect(leftNode - 2, y - 5, 17, 10, 4, '#b9d796', '#f0f3cb');
-    roundedRect(rightNode - 15, y - 5, 17, 10, 4, '#b9d796', '#f0f3cb');
+    roundedRect(leftNode - 14, 270, 15, object.shape.jawLength, 4, steel, nodeEdge);
+    roundedRect(rightNode - 1, 270, 15, object.shape.jawLength, 4, steel, nodeEdge);
+    roundedRect(leftNode - 2, y - 5, 17, 10, 4, nodeFill, nodeEdge);
+    roundedRect(rightNode - 15, y - 5, 17, 10, 4, nodeFill, nodeEdge);
 
     for (const nodeX of [leftNode, rightNode]) {
       ctx.shadowColor = '#b2f3c7';
       ctx.shadowBlur = 13;
       ctx.fillStyle = '#ecf6c5';
       ctx.beginPath();
-      ctx.arc(nodeX, y, 7, 0, Math.PI * 2);
+      ctx.arc(nodeX, y, object.shape.nodeRadius, 0, Math.PI * 2);
       ctx.fill();
       ctx.shadowBlur = 0;
       ctx.fillStyle = '#4d987d';
@@ -468,8 +676,13 @@
   }
 
   function drawBeam() {
-    const x = 596;
-    const y = 466;
+    const object = sceneObjects.beam;
+    const payload = sceneObjects.payload;
+    const x = object.position.x;
+    const y = object.position.y;
+    const selected = object.state === 'selected';
+    const completed = object.state === 'completed';
+    const edge = completed ? '#d3e67e' : selected ? '#f0c77c' : '#cbb57d';
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(state.tilt);
@@ -478,13 +691,13 @@
     ctx.beginPath();
     ctx.ellipse(0, 36, 254, 21, 0, 0, Math.PI * 2);
     ctx.fill();
-    const beam = ctx.createLinearGradient(0, -14, 0, 17);
-    beam.addColorStop(0, '#d6c18c');
+    const beam = ctx.createLinearGradient(0, -object.shape.height / 2, 0, object.shape.height / 2);
+    beam.addColorStop(0, completed ? '#e2e8a9' : selected ? '#f1d7a2' : '#d6c18c');
     beam.addColorStop(.37, '#8e835f');
     beam.addColorStop(1, '#4d5643');
-    roundedRect(-258, -12, 516, 24, 8, beam, 'rgba(239, 221, 165, .62)');
+    roundedRect(-object.shape.width / 2, -object.shape.height / 2, object.shape.width, object.shape.height, 8, beam, edge);
     ctx.fillStyle = 'rgba(34, 47, 37, .82)';
-    roundedRect(-214, -8, 428, 7, 3, 'rgba(48, 57, 42, .75)');
+    roundedRect(-object.shape.width / 2 + 44, -8, object.shape.width - 88, 7, 3, 'rgba(48, 57, 42, .75)');
 
     ctx.fillStyle = '#526348';
     ctx.beginPath();
@@ -500,35 +713,36 @@
     ctx.arc(0, 12, 9, 0, Math.PI * 2);
     ctx.fill();
 
-    const crystalX = clamp(-state.tilt * 395, -132, 132);
-    const breathe = Math.sin(state.elapsed * 2.4) * 2;
+    const crystalX = payload.position.x - x;
+    const crystalY = payload.position.y - y;
     ctx.save();
-    ctx.translate(crystalX, -48 + breathe);
-    ctx.shadowColor = 'rgba(143, 226, 203, .68)';
+    ctx.translate(crystalX, crystalY);
+    ctx.shadowColor = payload.state === 'completed' ? '#d3e67e' : payload.state === 'selected' ? '#f0c77c' : 'rgba(143, 226, 203, .68)';
     ctx.shadowBlur = 20;
-    const crystal = ctx.createLinearGradient(-18, -28, 19, 26);
-    crystal.addColorStop(0, '#def3c0');
+    const radius = payload.shape.radius;
+    const crystal = ctx.createLinearGradient(-radius * .6, -radius, radius * .6, radius);
+    crystal.addColorStop(0, payload.state === 'selected' ? '#fff0bd' : '#def3c0');
     crystal.addColorStop(.42, '#83cfb4');
     crystal.addColorStop(1, '#377c76');
     ctx.fillStyle = crystal;
     ctx.beginPath();
-    ctx.moveTo(0, -31);
-    ctx.lineTo(22, -9);
-    ctx.lineTo(16, 20);
-    ctx.lineTo(0, 30);
-    ctx.lineTo(-16, 20);
-    ctx.lineTo(-22, -9);
+    ctx.moveTo(0, -radius);
+    ctx.lineTo(radius * .72, -radius * .28);
+    ctx.lineTo(radius * .52, radius * .66);
+    ctx.lineTo(0, radius);
+    ctx.lineTo(-radius * .52, radius * .66);
+    ctx.lineTo(-radius * .72, -radius * .28);
     ctx.closePath();
     ctx.fill();
     ctx.shadowBlur = 0;
     ctx.strokeStyle = 'rgba(236, 255, 220, .66)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, -31);
-    ctx.lineTo(0, 30);
-    ctx.moveTo(-22, -9);
-    ctx.lineTo(0, 2);
-    ctx.lineTo(22, -9);
+    ctx.moveTo(0, -radius);
+    ctx.lineTo(0, radius);
+    ctx.moveTo(-radius * .72, -radius * .28);
+    ctx.lineTo(0, radius * .06);
+    ctx.lineTo(radius * .72, -radius * .28);
     ctx.stroke();
     ctx.restore();
 
@@ -581,7 +795,7 @@
     ctx.fillText('Calibrate the two-node vernier', W / 2, 194);
     ctx.fillStyle = '#c1d0c0';
     ctx.font = '10px "DM Sans", sans-serif';
-    ctx.fillText('First tine: 3.55 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm', W / 2, 220);
+    ctx.fillText('First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm', W / 2, 220);
     ctx.restore();
   }
 
@@ -589,6 +803,7 @@
     ctx.setTransform(SCALE_X, 0, 0, SCALE_Y, 0, 0);
     drawBackground();
     drawStatus();
+    drawDampeners();
     drawTrack();
     drawPart();
     drawCaliper();
@@ -616,8 +831,15 @@
 
     if (y >= 430) {
       balance(x < 596 ? -1 : 1);
-    } else if (Math.abs(x - gateX) <= 80 && y >= 254 && y <= 381) {
+    } else if (Math.abs(x - sceneObjects.gate.position.x) <= sceneObjects.gate.shape.width / 2
+      && Math.abs(y - sceneObjects.gate.position.y) <= sceneObjects.gate.shape.height / 2) {
       sortPart();
+    } else if (state.part
+      && Math.abs(x - state.part.position.x) <= state.part.shape.widthMm * state.part.shape.widthScale / 2 + 8
+      && Math.abs(y - state.part.position.y) <= state.part.shape.height) {
+      state.part.state = 'selected';
+      sceneObjects.feeder.state = 'selected';
+      say(`TINE SELECTED  ·  ${state.part.shape.widthMm.toFixed(2)} mm`, 1.25);
     } else {
       changeOpening(x < gateX ? -1 : 1);
     }
@@ -636,6 +858,7 @@
   document.getElementById('balanceLeft').addEventListener('click', () => balance(-1));
   document.getElementById('balanceRight').addEventListener('click', () => balance(1));
   document.getElementById('sortButton').addEventListener('click', sortPart);
+  document.getElementById('resetButton').addEventListener('click', resetScene);
   canvas.addEventListener('pointerdown', handleCanvasPointer);
   ui.start.addEventListener('click', startGame);
   document.addEventListener('keydown', (event) => {
@@ -646,7 +869,7 @@
     if (event.key === 'ArrowLeft') balance(-1);
     if (event.key === 'ArrowRight') balance(1);
     if (event.key === ' ' || event.key === 'Enter') sortPart();
-    if (event.key === 'r' || event.key === 'R') startGame();
+    if (event.key === 'r' || event.key === 'R') resetScene();
   });
 
   updateReadouts();
