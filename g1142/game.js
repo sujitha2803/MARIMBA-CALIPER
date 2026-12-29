@@ -80,7 +80,14 @@
       nodeCount: 4,
       constraints: { requireCenteredPayloadAtClamp: true },
       dampenersEnabled: true,
-      dampenerCycle: { phase: 0, period: 3.2, seatStart: 0.72, seatLength: 0.46 },
+      dampenerCycle: {
+        phase: 0,
+        period: 3.2,
+        warningStart: 0.2,
+        activeStart: 0.85,
+        activeEnd: 1.35,
+        recoveryEnd: 2.1
+      },
       partSpeed: 158,
       stages: [
         { widthMm: 3.35, noteIndex: 1 },
@@ -175,10 +182,26 @@
     return currentLevel.stages.length;
   }
 
-  function dampenerSeated() {
+  function dampenerWindow() {
+    if (!currentLevel.dampenersEnabled) {
+      return { state: 'inactive', position: 0, remaining: 0 };
+    }
+
     const cycle = currentLevel.dampenerCycle;
-    const phase = (state.elapsed + cycle.phase) % cycle.period;
-    return phase >= cycle.seatStart && phase < cycle.seatStart + cycle.seatLength;
+    const position = (state.elapsed + cycle.phase) % cycle.period;
+    if (position >= cycle.warningStart && position < cycle.activeStart) {
+      return { state: 'warning', position, remaining: cycle.activeStart - position };
+    }
+    if (position >= cycle.activeStart && position < cycle.activeEnd) {
+      return { state: 'active', position, remaining: cycle.activeEnd - position };
+    }
+    if (position >= cycle.activeEnd && position < cycle.recoveryEnd) {
+      return { state: 'recovery', position, remaining: cycle.recoveryEnd - position };
+    }
+    const remaining = position < cycle.warningStart
+      ? cycle.warningStart - position
+      : cycle.period - position + cycle.warningStart;
+    return { state: 'idle', position, remaining };
   }
 
   function formatElapsed(seconds) {
@@ -343,17 +366,27 @@
     const next = roundedOpening(clamp(state.opening + direction * step, minOpening, maxOpening));
     if (next === state.opening) return;
     state.opening = next;
-    const seated = currentLevel.dampenersEnabled && dampenerSeated();
-    if (currentLevel.dampenersEnabled) state.tiltVelocity += direction * (seated ? 0.075 : 0.24);
-    state.dampenerHitTimer = currentLevel.dampenersEnabled && seated ? 0.65 : 0;
+    const dampenerState = dampenerWindow().state;
+    const activeSurge = dampenerState === 'active';
+    const recoveryWindow = dampenerState === 'recovery';
+    if (currentLevel.dampenersEnabled) {
+      const sway = activeSurge ? 0.42 : recoveryWindow ? 0.075 : 0.24;
+      state.tiltVelocity += direction * sway;
+    }
+    state.dampenerHitTimer = recoveryWindow ? 0.65 : activeSurge ? 0.8 : 0;
     state.beamStateTimer = 0.45;
     sceneObjects.beam.state = 'selected';
     sceneObjects.payload.state = 'selected';
-    sceneObjects.dampeners.state = currentLevel.dampenersEnabled && seated ? 'completed' : 'idle';
+    sceneObjects.dampeners.state = recoveryWindow ? 'completed' : activeSurge ? 'selected' : 'idle';
     sceneObjects.vernier.state = state.part && Math.abs(state.opening - state.part.shape.widthMm) <= tolerance
       ? 'completed'
       : 'selected';
-    if (currentLevel.dampenersEnabled && !seated) say('Off-beat adjustment · the beam sways more.', 1.3);
+    if (dampenerState === 'warning') say('Dampener warning · surge imminent. Reposition.', 1.3);
+    if (activeSurge) say('Active dampener surge · reposition fast.', 1.3);
+    if (recoveryWindow) say('Recovery window · reduced beam sway.', 1.1);
+    if (dampenerState === 'idle' && currentLevel.dampenersEnabled) {
+      say('Off-beat adjustment · the beam sways more.', 1.3);
+    }
     updateReadouts();
   }
 
@@ -464,7 +497,17 @@
     ui.canvasLevelName.textContent = currentLevel.canvasName;
     ui.canvasBowlName.textContent = currentLevel.bowlName;
     ui.levelFootName.textContent = currentLevel.footName;
-    ui.levelFootNote.textContent = currentLevel.footNote;
+    const dampener = dampenerWindow();
+    const dampenerNote = dampener.state === 'warning'
+      ? `Warning · surge in ${dampener.remaining.toFixed(1)}s.`
+      : dampener.state === 'active'
+        ? 'Active surge · rapid repositioning.'
+        : dampener.state === 'recovery'
+          ? 'Recovery window · reduced sway.'
+          : '';
+    ui.levelFootNote.textContent = currentLevel.dampenersEnabled
+      ? `${currentLevel.footNote} ${dampenerNote}`
+      : currentLevel.footNote;
     ui.levelProgressBar.style.width = `${completedStages / stageCount * 100}%`;
     ui.levelProgress.setAttribute('aria-valuemax', String(stageCount));
     ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
@@ -509,8 +552,10 @@
       state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
       if (state.gateFeedbackTimer <= 0) sceneObjects.gate.state = 'idle';
       state.completedPartTimer = Math.max(0, state.completedPartTimer - dt);
-      const seated = currentLevel.dampenersEnabled && dampenerSeated();
-      if (state.dampenerHitTimer <= 0) sceneObjects.dampeners.state = seated ? 'selected' : 'idle';
+      const dampenerState = dampenerWindow().state;
+      if (state.dampenerHitTimer <= 0) {
+        sceneObjects.dampeners.state = dampenerState === 'active' ? 'selected' : 'idle';
+      }
       if (state.beamStateTimer <= 0 && sceneObjects.beam.state === 'selected') {
         sceneObjects.beam.state = 'idle';
       }
@@ -668,13 +713,14 @@
 
   function drawStatus() {
     const cycle = currentLevel.dampenerCycle;
-    const phase = (state.elapsed + cycle.phase) % cycle.period;
-    const seated = currentLevel.dampenersEnabled
-      && (sceneObjects.dampeners.state === 'selected' || sceneObjects.dampeners.state === 'completed');
-    const seatProgress = currentLevel.dampenersEnabled ? clamp(phase / cycle.period, 0, 1) : 0;
-    const seatColor = !currentLevel.dampenersEnabled
-      ? '#667b70'
-      : sceneObjects.dampeners.state === 'completed' ? '#f0c77c' : seated ? '#d3e67e' : '#9da99c';
+    const dampener = dampenerWindow();
+    const phaseColor = dampener.state === 'warning'
+      ? '#f0c77c'
+      : dampener.state === 'active'
+        ? '#e88870'
+        : dampener.state === 'recovery'
+          ? '#d3e67e'
+          : '#9da99c';
 
     ctx.save();
     roundedRect(39, 48, 277, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
@@ -712,31 +758,73 @@
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '1.4px';
     ctx.fillText('ACOUSTIC DAMPENERS', 585, 70);
-    ctx.fillStyle = seatColor;
+    ctx.fillStyle = currentLevel.dampenersEnabled ? phaseColor : '#667b70';
     ctx.font = 'bold 10px "DM Mono", monospace';
     ctx.letterSpacing = '1px';
     const status = !currentLevel.dampenersEnabled
       ? 'INACTIVE · INTRO LEVEL'
       : state.mode === 'ready'
-        ? 'ACTIVE · RAPID SEAT CYCLE'
-        : sceneObjects.dampeners.state === 'completed'
-          ? 'DAMPENED · CLEAN STRIKE'
-          : seated
-            ? 'SEATED · SAFE TO TUNE'
-            : 'OFF-BEAT · WAIT FOR SEAT';
+        ? `READY · WARNING IN ${dampener.remaining.toFixed(1)}S`
+        : dampener.state === 'warning'
+          ? `WARNING · SURGE IN ${dampener.remaining.toFixed(1)}S`
+          : dampener.state === 'active'
+            ? `ACTIVE SURGE · ${dampener.remaining.toFixed(1)}S`
+            : dampener.state === 'recovery'
+              ? sceneObjects.dampeners.state === 'completed'
+                ? 'RECOVERY · CLEAN ADJUSTMENT'
+                : `RECOVERY · ${dampener.remaining.toFixed(1)}S`
+              : `IDLE · WARNING IN ${dampener.remaining.toFixed(1)}S`;
     ctx.fillText(status, 585, 91);
-    roundedRect(386, 99, 398, 3, 1, '#283d38');
-    roundedRect(386, 99, 398 * seatProgress, 3, 1, seatColor);
+    const trackX = 386;
+    const trackY = 99;
+    const trackWidth = 398;
+    roundedRect(trackX, trackY, trackWidth, 3, 1, '#283d38');
+    if (currentLevel.dampenersEnabled) {
+      const segment = (start, end, color) => {
+        roundedRect(
+          trackX + trackWidth * start / cycle.period,
+          trackY,
+          trackWidth * (end - start) / cycle.period,
+          3,
+          1,
+          color
+        );
+      };
+      segment(cycle.warningStart, cycle.activeStart, 'rgba(240, 199, 124, .78)');
+      segment(cycle.activeStart, cycle.activeEnd, 'rgba(232, 136, 112, .9)');
+      segment(cycle.activeEnd, cycle.recoveryEnd, 'rgba(211, 230, 126, .78)');
+      const markerX = trackX + trackWidth * dampener.position / cycle.period;
+      ctx.fillStyle = phaseColor;
+      ctx.fillRect(markerX - 1, trackY - 2, 2, 7);
+    }
     ctx.textAlign = 'left';
     ctx.restore();
   }
 
   function drawDampeners() {
     const object = sceneObjects.dampeners;
-    const completed = currentLevel.dampenersEnabled && object.state === 'completed';
-    const seated = currentLevel.dampenersEnabled && (object.state === 'selected' || completed);
-    const color = !currentLevel.dampenersEnabled ? '#42544d' : completed ? '#f0c77c' : seated ? '#d3e67e' : '#667b70';
-    const pulse = !currentLevel.dampenersEnabled ? 0.08 : seated ? 0.55 + Math.sin(state.elapsed * 8) * 0.2 : 0.18;
+    const phase = dampenerWindow().state;
+    const recoveryStrike = phase === 'recovery' && object.state === 'completed';
+    const color = !currentLevel.dampenersEnabled
+      ? '#42544d'
+      : phase === 'active'
+        ? '#e88870'
+        : phase === 'warning'
+          ? '#f0c77c'
+          : recoveryStrike
+            ? '#f0c77c'
+            : phase === 'recovery'
+              ? '#d3e67e'
+              : '#667b70';
+    const pulse = !currentLevel.dampenersEnabled
+      ? 0.08
+      : phase === 'active'
+        ? 0.62 + Math.sin(state.elapsed * 12) * 0.25
+        : phase === 'warning'
+          ? 0.32 + Math.sin(state.elapsed * 10) * 0.16
+          : phase === 'recovery'
+            ? 0.3
+            : 0.14;
     ctx.save();
     for (const side of [-1, 1]) {
       const x = object.position.x + side * object.shape.spacing;
@@ -753,10 +841,16 @@
       ctx.beginPath();
       ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fill();
-      if (seated) {
+      if (phase === 'recovery') {
         ctx.globalAlpha = pulse;
         ctx.beginPath();
         ctx.arc(x, y, 16, -Math.PI * .7, Math.PI * .7);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      } else if (phase === 'warning') {
+        ctx.globalAlpha = pulse;
+        ctx.beginPath();
+        ctx.arc(x, y, 17, -Math.PI * .7, Math.PI * .7);
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
