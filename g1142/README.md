@@ -25,4 +25,12 @@ Gate clicks were made at reference canvas coordinates `(565, 280)` after mapping
 | Reset Level 2 | Adjust the jaws once, then press `R` | Opening returns to 3.50 mm; progress and elapsed reset to 0/3 and 00:00; the next button stays hidden. Starting Level 2 again restores its first-tine hint. |
 | Return to Level 1 | Reload after entering Level 2 | The original Level 1 setup returns, including its 3.50 mm opening, two-stage goal, lower bowl, and 3.65 mm first-tine hint. |
 
-The Level 2 scene was visually checked with its four-node vernier and off-beat dampener status displayed. The full three-tine Level 2 run has not yet been verified. No browser console errors were observed; `node --check game.js` passed.
+## Level 2 playthrough
+
+| Stage | Input | Observed result |
+| --- | --- | --- |
+| 1 · 3.35 mm | Wait for the first dampener seat, decrease the opening three steps, counterbalance right as the beam drifts, then clamp when centered | Accepted within 3.29–3.41 mm; progress 1/3. |
+| 2 · 4.10 mm | Hold `D` to 4.05 mm; counterbalance against the displayed beam drift and clamp during the centered gate window | Accepted within 4.04–4.16 mm; progress 2/3. |
+| 3 · 3.55 mm | Hold `A` to 3.60 mm; counterbalance against the displayed beam drift and clamp during the centered gate window | Accepted within 3.49–3.61 mm; progress 3/3; `Level 2 complete.` appears. Elapsed reads 00:11. |
+
+The browser console reported no errors during either level. `node --check game.js` passed.
