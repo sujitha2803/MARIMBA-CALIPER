@@ -1544,11 +1544,33 @@
     });
   }
 
+  function togglePause() {
+    state.paused = !state.paused;
+    const pauseBtn = document.getElementById('pauseButton');
+    if (pauseBtn) pauseBtn.textContent = state.paused ? 'RESUME' : 'PAUSE';
+    if (state.paused) clearHeldInputs();
+  }
+
   function frame(timestamp) {
     const dt = state.lastFrame ? Math.min((timestamp - state.lastFrame) / 1000, 0.04) : 0;
     state.lastFrame = timestamp;
-    update(dt);
+    if (!state.paused) {
+      update(dt);
+    }
     draw();
+    if (state.paused) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 20, 17, 0.68)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f4efe4';
+      ctx.font = '700 30px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('PAUSED', canvas.width / 2, canvas.height / 2 - 10);
+      ctx.font = '500 15px system-ui, sans-serif';
+      ctx.fillStyle = '#cbd5cf';
+      ctx.fillText('Press Esc or click RESUME to continue', canvas.width / 2, canvas.height / 2 + 22);
+      ctx.restore();
+    }
     requestAnimationFrame(frame);
   }
 
@@ -1557,6 +1579,7 @@
   document.getElementById('balanceLeft').addEventListener('click', () => balance(-1));
   document.getElementById('balanceRight').addEventListener('click', () => balance(1));
   document.getElementById('sortButton').addEventListener('click', sortPart);
+  document.getElementById('pauseButton').addEventListener('click', togglePause);
   document.getElementById('resetButton').addEventListener('click', resetScene);
   canvas.addEventListener('pointerdown', handleCanvasPointer);
   window.addEventListener('pointerup', (event) => releaseHeldAdjustment(`pointer:${event.pointerId}`));
@@ -1572,15 +1595,21 @@
     if (buttonFocused && (event.key === ' ' || event.key === 'Enter')) return;
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', ' '].includes(event.key)) event.preventDefault();
     if (event.repeat) return;
-    const decrease = event.key === 'a' || event.key === 'A' || event.key === 'ArrowDown';
-    const increase = event.key === 'd' || event.key === 'D' || event.key === 'ArrowUp';
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      togglePause();
+      return;
+    }
+    if (state.paused) return;
+    const decrease = event.key === 'a' || event.key === 'A' || event.key === 'ArrowLeft' || event.key === 'ArrowDown';
+    const increase = event.key === 'd' || event.key === 'D' || event.key === 'ArrowRight' || event.key === 'ArrowUp';
     if (decrease || increase) {
       event.preventDefault();
       beginHeldAdjustment(`keyboard:${event.code}`, decrease ? -1 : 1);
       return;
     }
-    if (event.key === 'ArrowLeft') balance(-1);
-    if (event.key === 'ArrowRight') balance(1);
+    if (event.key === 'q' || event.key === 'Q') balance(-1);
+    if (event.key === 'e' || event.key === 'E') balance(1);
     if (event.key === ' ' || event.key === 'Enter') sortPart();
     if (event.key === 'r' || event.key === 'R') {
       event.preventDefault();
