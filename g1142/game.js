@@ -69,15 +69,16 @@
       canvasName: 'ADVANCED NETWORK',
       bowlName: 'THE UPPER BOWL · 02',
       footName: 'Level 2',
-      footNote: ' · active dampeners; reposition quickly between off-beats.',
+      footNote: ' · active dampeners; keep the crystal centered to clamp.',
       startLabel: 'START LEVEL 2',
       introNote: 'Use the four-node network to sort each tine; keep the crystal centered through active dampeners.',
       introTitle: 'Read the four-node network',
-      introText: 'Three incoming tines  ·  tune rapidly during each dampener seat.',
+      introText: 'Three tines · clamp in tolerance with the crystal centered; tune around dampener seats.',
       completionTitle: 'The network is in tune',
       initialOpening: 3.5,
       showFirstHint: true,
       nodeCount: 4,
+      constraints: { requireCenteredPayloadAtClamp: true },
       dampenersEnabled: true,
       dampenerCycle: { phase: 0, period: 3.2, seatStart: 0.72, seatLength: 0.46 },
       partSpeed: 158,
@@ -381,7 +382,10 @@
     const resolvedPart = state.part;
     const calibration = measurePart(resolvedPart);
     const difference = calibration.difference;
-    if (calibration.inTolerance && Math.abs(state.tilt) >= 0.035) {
+    if (calibration.inTolerance
+      && currentLevel.constraints
+      && currentLevel.constraints.requireCenteredPayloadAtClamp
+      && Math.abs(state.tilt) >= 0.035) {
       say('Crystal off-center · steady the beam before accepting.', 1.6);
       return;
     }
