@@ -12,6 +12,7 @@
     balanceState: document.getElementById('balanceState'),
     start: document.getElementById('startButton'),
     startLabel: document.getElementById('startLabel'),
+    firstHint: document.getElementById('firstInteractionHint'),
     best: document.getElementById('bestScore')
   };
   const LOGICAL_WIDTH = canvas.width;
@@ -86,10 +87,11 @@
     state.combo = 0;
     state.total = 0;
     state.tutorialHint = true;
+    state.lastNote = -1;
     state.part = makePart();
     state.spawnIn = 0;
     state.sparks.length = 0;
-    say('First tine · match the two jaw nodes to its marked width.', 3);
+    say('First tine on the rail · match the two jaw nodes to its width.', 3);
     ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
     ui.firstHint.classList.remove('is-dismissed');
     ui.startLabel.textContent = 'RESTART INTRO';
@@ -165,6 +167,9 @@
     const note = state.part ? state.part.note : ['C4', '261.6 Hz'];
     ui.pitch.innerHTML = `${note[0]} <small>${note[1]}</small>`;
     ui.tolerance.textContent = `Part tolerance ±${tolerance.toFixed(2)} mm`;
+    if (state.tutorialHint && state.mode === 'running' && state.part) {
+      ui.firstHint.textContent = `FIRST TINE  ·  A / D  →  ${state.part.width.toFixed(2)} mm`;
+    }
     const balancePercent = clamp(50 + state.tilt * 150, 8, 92);
     ui.balanceMarker.style.left = `${balancePercent}%`;
     const amount = Math.abs(state.tilt);
@@ -219,84 +224,104 @@
 
   function drawBackground() {
     const gradient = ctx.createLinearGradient(0, 0, 0, H);
-    gradient.addColorStop(0, '#1b2b25');
-    gradient.addColorStop(0.61, '#17251f');
-    gradient.addColorStop(1, '#101a17');
+    gradient.addColorStop(0, '#1c3032');
+    gradient.addColorStop(0.48, '#172b2a');
+    gradient.addColorStop(1, '#101b1d');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, W, H);
-    const glow = ctx.createRadialGradient(590, 284, 30, 590, 284, 510);
-    glow.addColorStop(0, 'rgba(126, 158, 111, .16)');
+    const glow = ctx.createRadialGradient(gateX, 316, 24, gateX, 316, 540);
+    glow.addColorStop(0, 'rgba(160, 191, 123, .2)');
     glow.addColorStop(1, 'rgba(126, 158, 111, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, W, H);
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(197, 212, 174, .055)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(164, 193, 176, .18)';
+    ctx.lineWidth = 1.5;
     for (let i = 0; i < 7; i += 1) {
       ctx.beginPath();
-      ctx.ellipse(600, 346, 160 + i * 95, 95 + i * 27, 0, Math.PI, Math.PI * 2);
+      ctx.ellipse(600, 346, 174 + i * 92, 116 + i * 23, 0, Math.PI, Math.PI * 2);
       ctx.stroke();
     }
-    for (let x = 56; x < W; x += 48) {
-      ctx.fillStyle = 'rgba(211, 230, 126, .1)';
-      ctx.fillRect(x, 110 + Math.sin(x * 0.04) * 3, 2, 2);
+    for (let i = 0; i < 9; i += 1) {
+      const x = 318 + i * 70;
+      const height = 28 + Math.sin(i * 0.8) * 8;
+      roundedRect(x, 185 - height / 2, 44, height, 5, '#263e39', 'rgba(185, 157, 107, .3)');
+      ctx.fillStyle = 'rgba(237, 191, 119, .55)';
+      ctx.fillRect(x + 5, 187 - height / 2, 34, 2);
+      ctx.fillStyle = 'rgba(170, 197, 158, .45)';
+      ctx.beginPath();
+      ctx.arc(x + 22, 185 + height / 2 + 5, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const x of [72, 1110]) {
+      const pillar = ctx.createLinearGradient(x, 112, x + 24, 112);
+      pillar.addColorStop(0, 'rgba(88, 117, 101, .2)');
+      pillar.addColorStop(.5, 'rgba(132, 156, 129, .42)');
+      pillar.addColorStop(1, 'rgba(54, 80, 72, .12)');
+      roundedRect(x, 119, 26, 274, 5, pillar, 'rgba(178, 197, 167, .25)');
+      ctx.fillStyle = 'rgba(218, 183, 120, .62)';
+      ctx.beginPath();
+      ctx.arc(x + 13, 134, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (let x = 100; x < W - 80; x += 92) {
+      ctx.fillStyle = 'rgba(223, 190, 132, .56)';
+      ctx.beginPath();
+      ctx.arc(x, 214 + Math.sin(x * 0.018) * 6, 2, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.restore();
 
     const floor = ctx.createLinearGradient(0, 418, 0, H);
-    floor.addColorStop(0, 'rgba(10, 17, 15, 0)');
-    floor.addColorStop(1, 'rgba(7, 12, 11, .7)');
+    floor.addColorStop(0, 'rgba(10, 17, 15, .12)');
+    floor.addColorStop(1, 'rgba(6, 11, 14, .82)');
     ctx.fillStyle = floor;
     ctx.fillRect(0, 418, W, H - 418);
+    ctx.fillStyle = 'rgba(131, 167, 146, .12)';
+    ctx.fillRect(0, 419, W, 2);
   }
 
   function drawStatus() {
-    const running = state.mode === 'running';
-    const phase = state.elapsed % 5.2;
-    const seated = running && dampenerSeated();
-    const phaseProgress = phase / 5.2;
-
     ctx.save();
-    ctx.fillStyle = 'rgba(8, 15, 13, .34)';
-    roundedRect(39, 48, 277, 59, 5, 'rgba(8, 15, 13, .35)', 'rgba(218, 228, 205, .11)');
-    ctx.fillStyle = '#7e9082';
+    roundedRect(39, 48, 277, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
+    ctx.fillStyle = '#b1c6b5';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '1.4px';
-    ctx.fillText('CRYSTAL INTEGRITY', 55, 69);
-    ctx.fillStyle = '#e5e6d7';
+    ctx.fillText('CRYSTAL STABILITY', 55, 69);
+    ctx.fillStyle = '#f0f3df';
     ctx.font = 'bold 16px "DM Mono", monospace';
     ctx.letterSpacing = '0px';
-    ctx.fillText(`${Math.ceil(state.integrity)}%`, 255, 71);
-    ctx.fillStyle = '#334239';
-    roundedRect(55, 83, 240, 6, 3, '#344239');
-    const integrityColor = state.integrity > 52 ? '#d3e67e' : state.integrity > 24 ? '#e8b866' : '#e88870';
-    roundedRect(55, 83, 240 * clamp(state.integrity / 100, 0, 1), 6, 3, integrityColor);
+    const stability = clamp(100 - Math.abs(state.tilt) * 300, 30, 100);
+    ctx.fillText(`${Math.round(stability)}%`, 255, 71);
+    roundedRect(55, 83, 240, 7, 3, '#263b38');
+    roundedRect(55, 83, 240 * stability / 100, 7, 3, '#8ee2c0');
 
-    ctx.fillStyle = 'rgba(8, 15, 13, .34)';
-    roundedRect(852, 48, 309, 59, 5, 'rgba(8, 15, 13, .35)', 'rgba(218, 228, 205, .11)');
-    ctx.fillStyle = '#7e9082';
+    roundedRect(852, 48, 309, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
+    ctx.fillStyle = '#b1c6b5';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '1.4px';
-    ctx.fillText('SORTED', 871, 69);
-    ctx.fillStyle = '#e5e6d7';
+    ctx.fillText('SORTED TINES', 871, 69);
+    ctx.fillStyle = '#f0f3df';
     ctx.font = 'bold 16px "DM Mono", monospace';
     ctx.letterSpacing = '0px';
     ctx.fillText(String(state.score).padStart(4, '0'), 871, 91);
-    ctx.fillStyle = '#7e9082';
+    ctx.fillStyle = '#b1c6b5';
     ctx.font = '10px "DM Mono", monospace';
     ctx.fillText(`RUN ${String(state.total + (state.part ? 1 : 0)).padStart(2, '0')}`, 1067, 90);
 
-    ctx.fillStyle = seated ? 'rgba(211, 230, 126, .13)' : 'rgba(8, 15, 13, .26)';
-    roundedRect(360, 48, 450, 59, 5, seated ? 'rgba(128, 159, 94, .12)' : 'rgba(8, 15, 13, .26)', seated ? 'rgba(211, 230, 126, .36)' : 'rgba(218, 228, 205, .11)');
+    roundedRect(360, 48, 450, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
     ctx.textAlign = 'center';
-    ctx.fillStyle = seated ? '#d3e67e' : '#9ba99a';
+    ctx.fillStyle = '#b1c6b5';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '1.4px';
-    ctx.fillText(seated ? 'DAMPENER SEATED · SAFE TO TUNE' : 'DAMPENER CYCLE · WAIT FOR THE GREEN', 585, 69);
-    ctx.fillStyle = '#34443b';
-    roundedRect(386, 83, 398, 4, 2, '#34443b');
-    roundedRect(386, 83, 398 * phaseProgress, 4, 2, seated ? '#d3e67e' : '#879783');
+    ctx.fillText('ACOUSTIC DAMPENERS', 585, 70);
+    ctx.fillStyle = '#d1b877';
+    ctx.font = 'bold 10px "DM Mono", monospace';
+    ctx.letterSpacing = '1px';
+    ctx.fillText('STANDBY  ·  INTRO ONLY', 585, 91);
     ctx.textAlign = 'left';
     ctx.restore();
   }
@@ -304,7 +329,8 @@
   function drawTrack() {
     const y = 332;
     ctx.save();
-    ctx.strokeStyle = 'rgba(200, 217, 180, .1)';
+    ctx.strokeStyle = 'rgba(188, 210, 183, .28)';
+    ctx.lineWidth = 2;
     ctx.setLineDash([4, 8]);
     ctx.beginPath();
     ctx.moveTo(73, y);
@@ -312,32 +338,38 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = 'rgba(211, 230, 126, .055)';
-    ctx.fillRect(gateX - 57, 259, 114, 118);
-    ctx.strokeStyle = 'rgba(211, 230, 126, .26)';
-    ctx.lineWidth = 1;
+    const rail = ctx.createLinearGradient(0, 318, 0, 347);
+    rail.addColorStop(0, '#657969');
+    rail.addColorStop(.28, '#d0b77e');
+    rail.addColorStop(.56, '#8a7954');
+    rail.addColorStop(1, '#344c43');
+    roundedRect(77, 318, 1046, 28, 8, rail, 'rgba(235, 219, 167, .75)');
+    roundedRect(94, 326, 1012, 4, 2, '#f0d99d');
+    roundedRect(gateX - 78, 260, 156, 129, 7, 'rgba(95, 159, 122, .12)', 'rgba(174, 218, 163, .62)');
+    ctx.strokeStyle = 'rgba(223, 237, 191, .58)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(gateX - 56, 254);
-    ctx.lineTo(gateX - 56, 381);
-    ctx.moveTo(gateX + 56, 254);
-    ctx.lineTo(gateX + 56, 381);
+    ctx.moveTo(gateX - 78, 271);
+    ctx.lineTo(gateX - 78, 380);
+    ctx.moveTo(gateX + 78, 271);
+    ctx.lineTo(gateX + 78, 380);
     ctx.stroke();
 
-    ctx.fillStyle = '#b7c8a9';
+    ctx.fillStyle = '#f0e2b9';
     ctx.font = '9px "DM Mono", monospace';
     ctx.letterSpacing = '1.5px';
     ctx.textAlign = 'center';
-    ctx.fillText('THE CLAMP GATE', gateX, 395);
-    ctx.fillStyle = '#6e806f';
+    ctx.fillText('CLAMP GATE', gateX, 402);
+    ctx.fillStyle = '#b3cdb3';
     ctx.font = '8px "DM Mono", monospace';
-    ctx.fillText('± 0.06 mm', gateX, 408);
+    ctx.fillText(`TOLERANCE ± ${tolerance.toFixed(2)} mm`, gateX, 415);
 
     const lights = 8;
     for (let i = 0; i < lights; i += 1) {
       const lit = state.part && i < Math.max(0, lights - Math.ceil((state.part.x - gateX) / 125));
       ctx.beginPath();
-      ctx.arc(96 + i * 16, 348, 2, 0, Math.PI * 2);
-      ctx.fillStyle = lit ? '#d3e67e' : 'rgba(202, 215, 187, .17)';
+      ctx.arc(101 + i * 16, 356, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = lit ? '#d5ef9a' : 'rgba(208, 221, 193, .38)';
       ctx.fill();
     }
     ctx.textAlign = 'left';
@@ -350,21 +382,23 @@
     const pulse = Math.sin(state.elapsed * 5 + part.wobble) * 2;
     const x = part.x;
     const y = 332 + pulse;
-    const scaledWidth = 38 + (part.width - 2.2) * 8;
+    const scaledWidth = part.width * 26;
     ctx.save();
-    ctx.shadowColor = 'rgba(229, 184, 102, .3)';
-    ctx.shadowBlur = 18;
+    ctx.shadowColor = 'rgba(255, 190, 96, .55)';
+    ctx.shadowBlur = 22;
     const bronze = ctx.createLinearGradient(x, y - 25, x, y + 20);
-    bronze.addColorStop(0, '#f0d093');
-    bronze.addColorStop(.45, '#a97d4a');
-    bronze.addColorStop(1, '#6d5339');
-    roundedRect(x - scaledWidth / 2, y - 12, scaledWidth, 24, 4, bronze, 'rgba(255, 226, 163, .8)');
+    bronze.addColorStop(0, '#ffe2a0');
+    bronze.addColorStop(.4, '#d69a4c');
+    bronze.addColorStop(1, '#8a5734');
+    roundedRect(x - scaledWidth / 2, y - 13, scaledWidth, 26, 5, bronze, '#ffe8ad');
     ctx.shadowBlur = 0;
-    ctx.fillStyle = '#f0e2c3';
+    roundedRect(x - scaledWidth / 2 + 7, y - 10, Math.max(5, scaledWidth - 14), 3, 2, 'rgba(255, 242, 205, .9)');
+    roundedRect(x - 3, y - 7, 6, 14, 2, '#182621');
+    ctx.fillStyle = '#fff2cd';
     ctx.font = '10px "DM Mono", monospace';
     ctx.textAlign = 'center';
     ctx.fillText(`${part.width.toFixed(2)} mm`, x, y - 25);
-    ctx.fillStyle = '#cfb783';
+    ctx.fillStyle = '#f0cc88';
     ctx.font = '8px "DM Mono", monospace';
     ctx.letterSpacing = '1px';
     ctx.fillText(`${part.note[0]} TINE`, x, y + 32);
@@ -372,39 +406,63 @@
   }
 
   function drawCaliper() {
-    const open = 26 + (state.opening - minOpening) * 15;
     const x = gateX;
-    const y = 304;
+    const y = 332;
+    const nodeGap = state.opening * 26;
+    const leftNode = x - nodeGap / 2;
+    const rightNode = x + nodeGap / 2;
     ctx.save();
-    ctx.shadowColor = 'rgba(211, 230, 126, .2)';
-    ctx.shadowBlur = 14;
-    ctx.strokeStyle = '#a4b393';
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x - 18, y - open);
-    ctx.lineTo(x - 7, y - open);
-    ctx.lineTo(x - 7, y + open);
-    ctx.lineTo(x - 18, y + open);
-    ctx.moveTo(x + 18, y - open);
-    ctx.lineTo(x + 7, y - open);
-    ctx.lineTo(x + 7, y + open);
-    ctx.lineTo(x + 18, y + open);
-    ctx.stroke();
+    ctx.shadowColor = 'rgba(132, 229, 194, .34)';
+    ctx.shadowBlur = 15;
+    const scale = ctx.createLinearGradient(0, 247, 0, 267);
+    scale.addColorStop(0, '#b7cbb0');
+    scale.addColorStop(.38, '#536b5f');
+    scale.addColorStop(1, '#273d37');
+    roundedRect(x - 122, 247, 244, 20, 4, scale, '#c1d5b6');
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(211, 230, 126, .18)';
+    ctx.strokeStyle = 'rgba(20, 38, 34, .9)';
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(x - 7, y - open);
-    ctx.lineTo(x + 7, y - open);
-    ctx.moveTo(x - 7, y + open);
-    ctx.lineTo(x + 7, y + open);
+    for (let i = 0; i <= 24; i += 1) {
+      const tickX = x - 112 + i * 9.3;
+      ctx.moveTo(tickX, 250);
+      ctx.lineTo(tickX, i % 4 === 0 ? 264 : 258);
+    }
     ctx.stroke();
-    ctx.fillStyle = '#d3e67e';
+
+    const steel = ctx.createLinearGradient(x - 12, 0, x + 12, 0);
+    steel.addColorStop(0, '#556f63');
+    steel.addColorStop(.45, '#d5e0bb');
+    steel.addColorStop(1, '#718a72');
+    roundedRect(leftNode - 14, 270, 15, 105, 4, steel, '#d7e4c4');
+    roundedRect(rightNode - 1, 270, 15, 105, 4, steel, '#d7e4c4');
+    roundedRect(leftNode - 2, y - 5, 17, 10, 4, '#b9d796', '#f0f3cb');
+    roundedRect(rightNode - 15, y - 5, 17, 10, 4, '#b9d796', '#f0f3cb');
+
+    for (const nodeX of [leftNode, rightNode]) {
+      ctx.shadowColor = '#b2f3c7';
+      ctx.shadowBlur = 13;
+      ctx.fillStyle = '#ecf6c5';
+      ctx.beginPath();
+      ctx.arc(nodeX, y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#4d987d';
+      ctx.beginPath();
+      ctx.arc(nodeX, y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.strokeStyle = 'rgba(246, 232, 183, .86)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(x, y - open, 2.5, 0, Math.PI * 2);
-    ctx.arc(x, y + open, 2.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(leftNode, 386);
+    ctx.lineTo(rightNode, 386);
+    ctx.moveTo(leftNode, 380);
+    ctx.lineTo(leftNode, 392);
+    ctx.moveTo(rightNode, 380);
+    ctx.lineTo(rightNode, 392);
+    ctx.stroke();
     ctx.restore();
   }
 
@@ -509,20 +567,20 @@
   function drawOverlay() {
     if (state.mode === 'running') return;
     ctx.save();
-    ctx.fillStyle = 'rgba(9, 16, 14, .2)';
-    ctx.fillRect(0, 123, W, 117);
+    ctx.fillStyle = 'rgba(9, 17, 18, .64)';
+    roundedRect(266, 128, 668, 112, 7, 'rgba(9, 17, 18, .72)', 'rgba(183, 208, 171, .26)');
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#d3e67e';
+    ctx.fillStyle = '#d8e995';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '2px';
-    ctx.fillText(state.mode === 'ready' ? 'THE LOWER BOWL IS QUIET' : 'THE CRYSTAL IS SILENT', W / 2, 158);
-    ctx.fillStyle = '#e7e8d9';
+    ctx.fillText('PERCUSSION AMPHITHEATER  ·  LESSON 01', W / 2, 158);
+    ctx.fillStyle = '#f1ebd6';
     ctx.font = '500 26px "Playfair Display", Georgia, serif';
     ctx.letterSpacing = '0px';
-    ctx.fillText(state.mode === 'ready' ? 'Tune the tine. Keep the heart.' : `Trial complete · ${state.score} points`, W / 2, 194);
-    ctx.fillStyle = '#a4b09f';
+    ctx.fillText('Calibrate the two-node vernier', W / 2, 194);
+    ctx.fillStyle = '#c1d0c0';
     ctx.font = '10px "DM Sans", sans-serif';
-    ctx.fillText(state.mode === 'ready' ? 'Adjust with A / D · balance with ← / → · clamp at the gate' : 'Press the trial button to begin again', W / 2, 220);
+    ctx.fillText('First tine: 3.55 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm', W / 2, 220);
     ctx.restore();
   }
 
