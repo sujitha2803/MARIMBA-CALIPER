@@ -19,6 +19,9 @@
     levelProgressText: document.getElementById('levelProgressText'),
     levelElapsed: document.getElementById('levelElapsed'),
     levelResult: document.getElementById('levelResult'),
+    victoryChecks: document.getElementById('victoryChecks'),
+    editionLabel: document.getElementById('editionLabel'),
+    editionNumber: document.getElementById('editionNumber'),
     levelName: document.getElementById('levelName'),
     levelHud: document.getElementById('levelHud'),
     introNote: document.getElementById('introNote'),
@@ -38,6 +41,8 @@
   const levelConfigs = [
     {
       id: 1,
+      editionLabel: 'INTRODUCTION',
+      editionNumber: '01',
       name: 'LEVEL 1 · TWO-STAGE SORT',
       canvasName: 'TUTORIAL CHAMBER',
       bowlName: 'THE LOWER BOWL · 01',
@@ -51,6 +56,11 @@
       initialOpening: 3.5,
       showFirstHint: true,
       nodeCount: 2,
+      constraints: {
+        requirePreviousLevels: [],
+        requireCenteredPayloadAtClamp: false,
+        requireClearDampenerAtClamp: false
+      },
       dampenersEnabled: false,
       dampenerCycle: { phase: 0 },
       limits: {
@@ -70,6 +80,8 @@
     },
     {
       id: 2,
+      editionLabel: 'ADVANCED NETWORK',
+      editionNumber: '02',
       name: 'LEVEL 2 · FOUR-NODE NETWORK',
       canvasName: 'ADVANCED NETWORK',
       bowlName: 'THE UPPER BOWL · 02',
@@ -79,11 +91,15 @@
       introNote: 'Use the four-node network to sort each tine; keep the crystal centered through active dampeners.',
       introTitle: 'Read the four-node network',
       introText: 'Three tines · clamp in tolerance with the crystal centered; tune around dampener seats.',
-      completionTitle: 'The network is in tune',
+      completionTitle: 'Both stages complete',
       initialOpening: 3.5,
       showFirstHint: true,
       nodeCount: 4,
-      constraints: { requireCenteredPayloadAtClamp: true },
+      constraints: {
+        requirePreviousLevels: [1],
+        requireCenteredPayloadAtClamp: true,
+        requireClearDampenerAtClamp: true
+      },
       dampenersEnabled: true,
       dampenerCycle: {
         phase: 0,
@@ -101,6 +117,7 @@
         gateCaptureDistance: 120,
         centeredPayloadTilt: 0.035,
         driftingPayloadTilt: 0.12,
+        maxPayloadTilt: 0.28,
         incomingPartSpeed: 158,
         jawSway: { offBeat: 0.24, active: 0.42, recovery: 0.075 }
       },
@@ -178,10 +195,25 @@
     message: 'A new tone is waiting in the dark.',
     messageTimer: 0,
     failureReason: '',
+    result: null,
+    outcomeResolved: false,
+    completedLevels: new Set(),
+    stageChecks: [],
+    rejectedCount: 0,
+    offCenterBlocks: 0,
+    activeSurgeBlocks: 0,
+    payloadDropped: false,
+    lastGateIssue: null,
     sparks: [],
     lastNote: -1,
     tutorialHint: true,
     best: Number(localStorage.getItem('g1142-best-score') || 0)
+  };
+  const hudCache = {
+    outcomeText: null,
+    outcomeClass: null,
+    ariaValueText: null,
+    victoryHtml: null
   };
   ui.best.textContent = String(state.best).padStart(4, '0');
 
@@ -320,6 +352,7 @@
 
   function resetScene() {
     clearHeldInputs();
+    state.completedLevels.delete(currentLevel.id);
     state.mode = 'ready';
     state.elapsed = currentLevel.dampenerCycle.phase;
     state.opening = currentLevel.initialOpening;
@@ -341,6 +374,14 @@
     state.message = '';
     state.messageTimer = 0;
     state.failureReason = '';
+    state.result = null;
+    state.outcomeResolved = false;
+    state.stageChecks = [];
+    state.rejectedCount = 0;
+    state.offCenterBlocks = 0;
+    state.activeSurgeBlocks = 0;
+    state.payloadDropped = false;
+    state.lastGateIssue = null;
     state.sparks.length = 0;
     state.lastNote = -1;
     state.tutorialHint = currentLevel.showFirstHint;
@@ -352,8 +393,159 @@
     ui.firstHint.classList.add('is-dismissed');
     ui.startLabel.textContent = currentLevel.startLabel;
     ui.nextLevel.hidden = true;
+    hudCache.outcomeText = null;
+    hudCache.outcomeClass = null;
+    hudCache.ariaValueText = null;
+    hudCache.victoryHtml = null;
     updateReadouts();
     draw();
+  }
+
+  function evaluateVictoryConditions() {
+    const constraints = currentLevel.constraints || {};
+    const limits = currentLevel.limits;
+    const stageCount = getStageCount();
+    const requiredPrevious = constraints.requirePreviousLevels || [];
+    const missing = [];
+    const chips = [];
+
+    if (requiredPrevious.length > 0) {
+      const missingLevels = requiredPrevious.filter((levelId) => !state.completedLevels.has(levelId));
+      const previousOk = missingLevels.length === 0;
+      chips.push({
+        label: previousOk ? 'L1 ✓' : 'L1 ✕',
+        tone: previousOk ? 'ok' : 'fail'
+      });
+      if (!previousOk) {
+        missing.push({
+          title: 'Both stages not complete',
+          reason: `Level ${missingLevels.join(', ')} must be cleared before completing Percussion Amphitheaters.`
+        });
+      }
+    }
+
+    const stagesOk = state.stage >= stageCount && state.stageChecks.length === stageCount;
+    const widthToleranceOk = stagesOk && state.stageChecks.every(
+      (check) => check.inTolerance && check.differenceMm <= limits.widthToleranceMm + 1e-8
+    );
+    const widthChipTone = widthToleranceOk
+      ? 'ok'
+      : state.mode === 'failed' && state.lastGateIssue && state.lastGateIssue.kind === 'width'
+        ? 'fail'
+        : state.rejectedCount > 0 ? 'warn' : 'pending';
+    chips.push({
+      label: `WIDTH ${Math.min(state.stageChecks.length, stageCount)}/${stageCount}`,
+      tone: widthChipTone
+    });
+    if (!stagesOk) {
+      missing.push({
+        title: 'Sorting incomplete',
+        reason: `Only ${Math.min(state.stage, stageCount)} of ${stageCount} tines were accepted within ±${limits.widthToleranceMm.toFixed(2)} mm.`
+      });
+    } else if (!widthToleranceOk) {
+      missing.push({
+        title: 'Width out of tolerance',
+        reason: `Every accepted tine must be within ±${limits.widthToleranceMm.toFixed(2)} mm of its target width.`
+      });
+    }
+
+    if (constraints.requireCenteredPayloadAtClamp) {
+      const recordedCentered = state.stageChecks.every((check) => check.payloadCentered);
+      const currentlyCentered = Math.abs(state.tilt) < limits.centeredPayloadTilt;
+      const crystalOk = !state.payloadDropped && recordedCentered && currentlyCentered;
+      const crystalTone = state.payloadDropped
+        || (state.mode === 'failed' && state.lastGateIssue && state.lastGateIssue.kind === 'crystal')
+        ? 'fail'
+        : crystalOk
+          ? state.stageChecks.length > 0 || state.mode === 'running' ? 'ok' : 'pending'
+          : 'warn';
+      chips.push({
+        label: state.payloadDropped ? 'CRYSTAL ✕' : currentlyCentered ? 'CRYSTAL ✓' : 'CRYSTAL !',
+        tone: crystalTone
+      });
+      if (state.payloadDropped) {
+        missing.push({
+          title: 'Crystal payload dropped',
+          reason: `Fragile crystal slipped off the tilting beam (limit ±${limits.maxPayloadTilt.toFixed(3)}).`
+        });
+      } else if (!recordedCentered || !currentlyCentered) {
+        missing.push({
+          title: 'Crystal off-center',
+          reason: `Crystal payload must remain centered (tilt ${Math.abs(state.tilt).toFixed(3)}, limit ±${limits.centeredPayloadTilt.toFixed(3)}).`
+        });
+      }
+    }
+
+    if (constraints.requireClearDampenerAtClamp) {
+      const dampener = dampenerWindow();
+      const recordedClear = state.stageChecks.every((check) => check.dampenerState !== 'active');
+      const currentlyClear = dampener.state !== 'active';
+      const dampenerOk = recordedClear && currentlyClear;
+      const dampenerTone = state.mode === 'failed' && state.lastGateIssue && state.lastGateIssue.kind === 'dampener'
+        ? 'fail'
+        : dampener.state === 'active'
+          ? 'warn'
+          : dampenerOk
+            ? state.stageChecks.length > 0 ? 'ok' : 'pending'
+            : 'warn';
+      chips.push({
+        label: dampener.state === 'active' ? 'SURGE !' : 'DAMPENER ✓',
+        tone: dampenerTone
+      });
+      if (!dampenerOk) {
+        missing.push({
+          title: 'Active dampener surge',
+          reason: 'Off-beat acoustic dampener surge must be avoided when clamping each tine.'
+        });
+      }
+    }
+
+    return { ok: missing.length === 0, missing, chips };
+  }
+
+  function finishRun(outcome, title, reason) {
+    if (state.outcomeResolved || state.mode === 'complete' || state.mode === 'failed') {
+      return false;
+    }
+    clearHeldInputs();
+    state.outcomeResolved = true;
+    state.mode = outcome;
+    state.failureReason = outcome === 'failed' ? reason : '';
+    const stageCount = getStageCount();
+    const isFinalCampaignWin = outcome === 'complete' && currentLevel.id === 2;
+    state.result = {
+      outcome,
+      title,
+      reason,
+      eyebrow: outcome === 'complete'
+        ? isFinalCampaignWin
+          ? 'PERCUSSION AMPHITHEATER  ·  FINAL VICTORY'
+          : `PERCUSSION AMPHITHEATER  ·  LEVEL ${currentLevel.id} CLEAR`
+        : 'PERCUSSION AMPHITHEATER  ·  RETRY AVAILABLE',
+      detail: outcome === 'complete'
+        ? isFinalCampaignWin
+          ? `Level 1 & Level 2 cleared  ·  ${state.score} pts  ·  width, crystal & dampener checks passed`
+          : `${stageCount} / ${stageCount} stages sorted  ·  ${state.score} points  ·  Next level or replay`
+        : `${reason}  Press R or click ${currentLevel.id === 1 ? 'RETRY LEVEL' : 'RETRY LEVEL 2'}.`,
+      hudText: outcome === 'complete'
+        ? isFinalCampaignWin
+          ? 'Victory · Level 1 & Level 2 complete (all conditions verified).'
+          : `${currentLevel.footName} complete.`
+        : `Failed · ${reason}`
+    };
+    if (outcome === 'complete') {
+      state.completedLevels.add(currentLevel.id);
+      ui.startLabel.textContent = currentLevel.id === 1 ? 'REPLAY LESSON' : 'REPLAY LEVEL 2';
+      ui.nextLevel.hidden = currentLevel.id !== 1;
+    } else {
+      ui.startLabel.textContent = currentLevel.id === 1 ? 'RETRY LEVEL' : 'RETRY LEVEL 2';
+      ui.nextLevel.hidden = true;
+    }
+    ui.firstHint.classList.add('is-dismissed');
+    state.part = null;
+    state.calibration = null;
+    updateReadouts();
+    return true;
   }
 
   function startLevel(levelId) {
@@ -439,11 +631,40 @@
     const resolvedPart = state.part;
     const calibration = measurePart(resolvedPart);
     const difference = calibration.difference;
-    if (calibration.inTolerance
-      && currentLevel.constraints
-      && currentLevel.constraints.requireCenteredPayloadAtClamp
-      && Math.abs(state.tilt) >= currentLevel.limits.centeredPayloadTilt) {
-      say('Crystal off-center · steady the beam before accepting.', 1.6);
+    const limits = currentLevel.limits;
+    const constraints = currentLevel.constraints || {};
+    const dampener = dampenerWindow();
+    const tiltAbs = Math.abs(state.tilt);
+    const payloadCentered = tiltAbs < limits.centeredPayloadTilt;
+    const activeDampener = dampener.state === 'active';
+    const blockedByCrystal = calibration.inTolerance && constraints.requireCenteredPayloadAtClamp && !payloadCentered;
+    const blockedByDampener = calibration.inTolerance && constraints.requireClearDampenerAtClamp && activeDampener;
+    if (blockedByCrystal || blockedByDampener) {
+      if (blockedByCrystal) state.offCenterBlocks += 1;
+      if (blockedByDampener) state.activeSurgeBlocks += 1;
+      if (blockedByCrystal && blockedByDampener) {
+        state.lastGateIssue = {
+          kind: 'crystal',
+          title: 'Crystal off-center & surge',
+          reason: `Crystal payload was off-center (tilt ${tiltAbs.toFixed(3)}, limit ±${limits.centeredPayloadTilt.toFixed(3)}) during an active off-beat dampener surge.`
+        };
+        say('Crystal off-center & active surge · steady beam and wait for recovery.', 1.65);
+      } else if (blockedByCrystal) {
+        state.lastGateIssue = {
+          kind: 'crystal',
+          title: 'Crystal off-center',
+          reason: `Crystal payload was off-center at clamp (tilt ${tiltAbs.toFixed(3)}, limit ±${limits.centeredPayloadTilt.toFixed(3)}).`
+        };
+        say(`Crystal off-center · tilt ${tiltAbs.toFixed(3)} exceeds ±${limits.centeredPayloadTilt.toFixed(3)}.`, 1.6);
+      } else {
+        state.lastGateIssue = {
+          kind: 'dampener',
+          title: 'Active dampener surge',
+          reason: 'Off-beat acoustic dampener surge was active at clamp. Wait for idle or recovery window.'
+        };
+        say('Active dampener surge · wait for recovery or idle to clamp.', 1.6);
+      }
+      addSparks(gateX, 337, '#e8b866', 8);
       return;
     }
     state.total += 1;
@@ -466,6 +687,17 @@
         state.tutorialHint = false;
         ui.firstHint.classList.add('is-dismissed');
       }
+      state.stageChecks.push({
+        stageIndex: state.stage,
+        targetWidthMm: resolvedPart.shape.widthMm,
+        openingMm: state.opening,
+        differenceMm: difference,
+        inTolerance: calibration.inTolerance,
+        tiltAtClamp: state.tilt,
+        payloadCentered,
+        dampenerState: dampener.state
+      });
+      state.lastGateIssue = null;
       state.stage += 1;
       if (state.score > state.best) {
         state.best = state.score;
@@ -473,15 +705,27 @@
         ui.best.textContent = String(state.best).padStart(4, '0');
       }
       if (state.stage >= getStageCount()) {
-        clearHeldInputs();
-        state.mode = 'complete';
-        ui.startLabel.textContent = currentLevel.id === 1 ? 'REPLAY LESSON' : 'REPLAY LEVEL 2';
-        ui.nextLevel.hidden = currentLevel.id !== 1;
-        ui.firstHint.classList.add('is-dismissed');
+        const verdict = evaluateVictoryConditions();
+        if (verdict.ok) {
+          finishRun('complete', currentLevel.completionTitle, '');
+        } else {
+          finishRun(
+            'failed',
+            verdict.missing[0].title,
+            verdict.missing.map((item) => item.reason).join(' ')
+          );
+        }
+        return;
       }
     } else {
       state.combo = 0;
-      say(`OUT OF TOLERANCE  ·  ${difference.toFixed(2)} mm off`, 2);
+      state.rejectedCount += 1;
+      state.lastGateIssue = {
+        kind: 'width',
+        title: 'Width out of tolerance',
+        reason: `Width ${state.opening.toFixed(2)} mm was ${difference.toFixed(2)} mm off for ${resolvedPart.shape.widthMm.toFixed(2)} mm tine (accept ${calibration.lower.toFixed(2)}–${calibration.upper.toFixed(2)} mm).`
+      };
+      say(`OUT OF TOLERANCE  ·  ${difference.toFixed(2)} mm off (accept ${calibration.lower.toFixed(2)}–${calibration.upper.toFixed(2)} mm)`, 2);
       addSparks(gateX, 337, '#e88870', 13);
       sceneObjects.vernier.state = 'selected';
     }
@@ -517,6 +761,8 @@
     const stageCount = getStageCount();
     const completedStages = Math.min(state.stage, stageCount);
     ui.levelName.textContent = currentLevel.name;
+    ui.editionLabel.textContent = currentLevel.editionLabel;
+    ui.editionNumber.textContent = currentLevel.editionNumber;
     ui.levelHud.setAttribute('aria-label', `Level ${currentLevel.id} progress and elapsed time`);
     ui.introNote.textContent = currentLevel.introNote;
     ui.canvasLevelName.textContent = currentLevel.canvasName;
@@ -537,16 +783,31 @@
     ui.levelProgressBar.style.width = `${completedStages / stageCount * 100}%`;
     ui.levelProgress.setAttribute('aria-valuemax', String(stageCount));
     ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
-    const outcomeText = state.mode === 'complete'
-      ? `${currentLevel.footName} complete.`
-      : state.mode === 'failed'
-        ? `Level failed. ${state.failureReason}`
-        : '';
-    ui.levelProgress.setAttribute('aria-valuetext', `${completedStages} of ${stageCount} tines accepted. ${outcomeText}`);
+    const outcomeText = state.result ? state.result.hudText : '';
+    const outcomeClass = state.result ? `level-result is-${state.result.outcome}` : 'level-result';
+    const ariaValueText = `${completedStages} of ${stageCount} tines accepted.${outcomeText ? ` ${outcomeText}` : ''}`;
+    if (hudCache.ariaValueText !== ariaValueText) {
+      ui.levelProgress.setAttribute('aria-valuetext', ariaValueText);
+      hudCache.ariaValueText = ariaValueText;
+    }
     ui.levelProgressText.textContent = `${completedStages} / ${stageCount} tines accepted`;
     ui.levelElapsed.textContent = formatElapsed(state.elapsed);
-    ui.levelResult.hidden = !outcomeText;
-    ui.levelResult.textContent = outcomeText;
+    const victoryHtml = evaluateVictoryConditions().chips
+      .map((chip) => `<span class="victory-chip is-${chip.tone}">${chip.label}</span>`)
+      .join('');
+    if (hudCache.victoryHtml !== victoryHtml) {
+      ui.victoryChecks.innerHTML = victoryHtml;
+      hudCache.victoryHtml = victoryHtml;
+    }
+    if (hudCache.outcomeClass !== outcomeClass) {
+      ui.levelResult.className = outcomeClass;
+      hudCache.outcomeClass = outcomeClass;
+    }
+    if (hudCache.outcomeText !== outcomeText) {
+      ui.levelResult.hidden = !outcomeText;
+      ui.levelResult.textContent = outcomeText;
+      hudCache.outcomeText = outcomeText;
+    }
     ui.nextLevel.hidden = !(state.mode === 'complete' && currentLevel.id === 1);
     if (state.tutorialHint && state.mode === 'running' && state.part) {
       const stepLabel = currentLevel.id === 1
@@ -577,6 +838,19 @@
       state.tiltVelocity += -state.tilt * 1.08 * dt;
       state.tiltVelocity *= Math.exp(-1.9 * dt);
       state.tilt = clamp(state.tilt + state.tiltVelocity * dt, -0.3, 0.3);
+      if (typeof currentLevel.limits.maxPayloadTilt === 'number'
+        && Math.abs(state.tilt) >= currentLevel.limits.maxPayloadTilt) {
+        state.payloadDropped = true;
+        state.lastGateIssue = {
+          kind: 'crystal',
+          title: 'Crystal payload dropped',
+          reason: `Fragile crystal slipped off the tilting beam (tilt ${Math.abs(state.tilt).toFixed(3)} reached ±${currentLevel.limits.maxPayloadTilt.toFixed(3)}).`
+        };
+        sceneObjects.payload.state = 'selected';
+        addSparks(sceneObjects.payload.position.x, sceneObjects.payload.position.y, '#e88870', 18);
+        finishRun('failed', state.lastGateIssue.title, state.lastGateIssue.reason);
+        return;
+      }
       state.dampenerHitTimer = Math.max(0, state.dampenerHitTimer - dt);
       state.beamStateTimer = Math.max(0, state.beamStateTimer - dt);
       state.gateFeedbackTimer = Math.max(0, state.gateFeedbackTimer - dt);
@@ -607,22 +881,29 @@
         state.part.position.x -= currentLevel.limits.incomingPartSpeed * dt;
         state.calibration = measurePart(state.part);
         if (state.calibration.inTolerance) sceneObjects.vernier.state = 'completed';
-        if (state.part.position.x < gateX - 115) {
-          state.completedPart = state.part;
+        const missDistance = Math.max(115, currentLevel.limits.gateCaptureDistance);
+        if (state.part.position.x < gateX - missDistance) {
+          const missedPart = state.part;
+          state.completedPart = missedPart;
           state.completedPart.position.x = gateX;
           state.completedPart.state = 'completed';
           state.completedPart.shape.result = 'missed';
           state.completedPartTimer = 0.45;
-          state.part = null;
-          state.calibration = null;
           state.total += 1;
           state.combo = 0;
           sceneObjects.feeder.state = 'completed';
-          state.mode = 'failed';
-          state.failureReason = 'The tine passed the gate before it was clamped.';
-          ui.startLabel.textContent = currentLevel.id === 1 ? 'RETRY LEVEL' : 'RETRY LEVEL 2';
-          ui.firstHint.classList.add('is-dismissed');
-          clearHeldInputs();
+          const stageLabel = `Stage ${state.stage + 1}/${getStageCount()}`;
+          const issue = state.lastGateIssue;
+          if (issue) {
+            finishRun('failed', issue.title, `${stageLabel}: ${issue.reason}`);
+          } else {
+            finishRun(
+              'failed',
+              'The tine passed the gate',
+              `${stageLabel} (${missedPart.shape.widthMm.toFixed(2)} mm) passed the gate before it was clamped.`
+            );
+          }
+          return;
         }
       } else {
         state.calibration = null;
@@ -782,7 +1063,9 @@
     ctx.font = '10px "DM Mono", monospace';
     const stageLabel = state.mode === 'complete'
       ? 'COMPLETE'
-      : `STAGE ${state.stage + 1}/${getStageCount()}`;
+      : state.mode === 'failed'
+        ? 'FAILED'
+        : `STAGE ${state.stage + 1}/${getStageCount()}`;
     ctx.fillText(stageLabel, 1067, 90);
 
     roundedRect(360, 48, 450, 59, 5, 'rgba(9, 19, 20, .84)', 'rgba(178, 207, 183, .28)');
@@ -1163,48 +1446,27 @@
   function drawOverlay() {
     if (state.mode === 'running') return;
     ctx.save();
-    ctx.fillStyle = 'rgba(9, 17, 18, .64)';
-    roundedRect(266, 128, 668, 112, 7, 'rgba(9, 17, 18, .72)', 'rgba(183, 208, 171, .26)');
+    roundedRect(242, 128, 716, 118, 7, 'rgba(9, 17, 18, .82)', state.mode === 'failed' ? 'rgba(232, 136, 112, .48)' : 'rgba(183, 208, 171, .26)');
     ctx.textAlign = 'center';
-    const complete = state.mode === 'complete';
-    const failed = state.mode === 'failed';
-    ctx.fillStyle = '#d8e995';
+    const result = state.result;
+    const eyebrow = result
+      ? result.eyebrow
+      : currentLevel.id === 1
+        ? 'PERCUSSION AMPHITHEATER  ·  LESSON 01'
+        : 'PERCUSSION AMPHITHEATER  ·  ADVANCED NETWORK';
+    const title = result ? result.title : currentLevel.introTitle;
+    const detail = result ? result.detail : currentLevel.introText;
+    ctx.fillStyle = state.mode === 'failed' ? '#f0aa95' : '#d8e995';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '2px';
-    ctx.fillText(
-      complete
-        ? `PERCUSSION AMPHITHEATER  ·  LEVEL ${currentLevel.id} CLEAR`
-        : failed
-          ? 'PERCUSSION AMPHITHEATER  ·  RETRY AVAILABLE'
-          : currentLevel.id === 1
-            ? 'PERCUSSION AMPHITHEATER  ·  LESSON 01'
-            : 'PERCUSSION AMPHITHEATER  ·  ADVANCED NETWORK',
-      W / 2,
-      158
-    );
+    ctx.fillText(eyebrow, W / 2, 158);
     ctx.fillStyle = '#f1ebd6';
     ctx.font = '500 26px "Playfair Display", Georgia, serif';
     ctx.letterSpacing = '0px';
-    ctx.fillText(
-      complete
-        ? currentLevel.completionTitle
-        : failed
-          ? 'The tine passed the gate'
-          : currentLevel.introTitle,
-      W / 2,
-      194
-    );
+    ctx.fillText(title, W / 2, 194);
     ctx.fillStyle = '#c1d0c0';
     ctx.font = '10px "DM Sans", sans-serif';
-    ctx.fillText(
-      complete
-        ? `${getStageCount()} / ${getStageCount()} stages sorted  ·  ${state.score} points  ·  ${currentLevel.id === 1 ? 'Next level or replay' : 'Replay level 2'}`
-        : failed
-          ? `${state.failureReason}  Press R or select ${currentLevel.id === 1 ? 'RETRY LEVEL' : 'RETRY LEVEL 2'}.`
-          : currentLevel.introText,
-      W / 2,
-      220
-    );
+    ctx.fillText(detail, W / 2, 222, 676);
     ctx.restore();
   }
 
