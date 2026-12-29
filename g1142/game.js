@@ -505,11 +505,10 @@
         : dampener.state === 'recovery'
           ? 'Recovery window · reduced sway.'
           : '';
-    const footNote = currentLevel.dampenersEnabled
+    const footNote = (currentLevel.dampenersEnabled
       ? `${currentLevel.footNote} ${dampenerNote}`
-      : currentLevel.footNote;
-    const displayedFootNote = footNote.trimEnd();
-    if (ui.levelFootNote.textContent !== displayedFootNote) ui.levelFootNote.textContent = displayedFootNote;
+      : currentLevel.footNote).trimEnd();
+    if (ui.levelFootNote.textContent !== footNote) ui.levelFootNote.textContent = footNote;
     ui.levelProgressBar.style.width = `${completedStages / stageCount * 100}%`;
     ui.levelProgress.setAttribute('aria-valuemax', String(stageCount));
     ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
