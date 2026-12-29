@@ -80,6 +80,7 @@
     combo: 0,
     total: 0,
     part: null,
+    calibration: null,
     completedPart: null,
     completedPartTimer: 0,
     dampenerHitTimer: 0,
@@ -157,6 +158,19 @@
     };
   }
 
+  function measurePart(part) {
+    const width = part.shape.widthMm;
+    const lower = Math.round((width - tolerance) * 100) / 100;
+    const upper = Math.round((width + tolerance) * 100) / 100;
+    const difference = Math.abs(state.opening - width);
+    return {
+      lower,
+      upper,
+      difference,
+      inTolerance: difference <= tolerance + 1e-8
+    };
+  }
+
   function resetScene() {
     clearHeldInputs();
     state.mode = 'ready';
@@ -168,6 +182,7 @@
     state.combo = 0;
     state.total = 0;
     state.part = null;
+    state.calibration = null;
     state.completedPart = null;
     state.completedPartTimer = 0;
     state.dampenerHitTimer = 0;
@@ -245,18 +260,23 @@
       say(state.part.position.x > gateX ? 'Hold — let the tine reach the gate.' : 'Too late — the tine passed the gate.', 1.25);
       return;
     }
-    state.total += 1;
     const resolvedPart = state.part;
-    const difference = Math.abs(state.opening - resolvedPart.shape.widthMm);
+    const calibration = measurePart(resolvedPart);
+    const difference = calibration.difference;
+    if (calibration.inTolerance && Math.abs(state.tilt) >= 0.035) {
+      say('Crystal off-center · steady the beam before accepting.', 1.6);
+      return;
+    }
+    state.total += 1;
     resolvedPart.position.x = gateX;
     resolvedPart.state = 'completed';
-    resolvedPart.shape.result = difference <= tolerance ? 'accepted' : 'rejected';
+    resolvedPart.shape.result = calibration.inTolerance ? 'accepted' : 'rejected';
     sceneObjects.gate.shape.result = resolvedPart.shape.result;
     state.completedPart = resolvedPart;
     state.completedPartTimer = 0.7;
     sceneObjects.gate.state = 'completed';
     state.gateFeedbackTimer = 0.7;
-    if (difference <= tolerance) {
+    if (calibration.inTolerance) {
       state.combo += 1;
       const points = 100 + Math.min(state.combo - 1, 8) * 25;
       state.score += points;
@@ -280,6 +300,7 @@
     }
     sceneObjects.feeder.state = 'completed';
     state.part = null;
+    state.calibration = null;
     state.spawnIn = 1.05;
     updateReadouts();
   }
@@ -300,7 +321,11 @@
     ui.marker.style.left = `${((state.opening - minOpening) / (maxOpening - minOpening)) * 100}%`;
     const note = state.part ? state.part.shape.note : ['C4', '261.6 Hz'];
     ui.pitch.innerHTML = `${note[0]} <small>${note[1]}</small>`;
-    ui.tolerance.textContent = `Part tolerance ±${tolerance.toFixed(2)} mm`;
+    const calibration = state.part ? measurePart(state.part) : null;
+    ui.tolerance.textContent = calibration
+      ? `${calibration.inTolerance ? 'IN RANGE' : 'ACCEPT'} ${calibration.lower.toFixed(2)}–${calibration.upper.toFixed(2)} mm`
+      : `Part tolerance ±${tolerance.toFixed(2)} mm`;
+    ui.tolerance.style.color = calibration && calibration.inTolerance ? '#d3e67e' : '';
     if (state.tutorialHint && state.mode === 'running' && state.part) {
       const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
       ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
@@ -347,6 +372,8 @@
       sceneObjects.payload.position.y = sceneObjects.beam.position.y - 48 + Math.sin(state.elapsed * 2.4) * 2;
       if (state.part) {
         state.part.position.x -= 126 * dt;
+        state.calibration = measurePart(state.part);
+        if (state.calibration.inTolerance) sceneObjects.vernier.state = 'completed';
         if (state.part.position.x < gateX - 115) {
           state.completedPart = state.part;
           state.completedPart.position.x = gateX;
@@ -354,6 +381,7 @@
           state.completedPart.shape.result = 'missed';
           state.completedPartTimer = 0.45;
           state.part = null;
+          state.calibration = null;
           state.total += 1;
           state.combo = 0;
           sceneObjects.feeder.state = 'completed';
@@ -361,6 +389,7 @@
           say('Missed the gate — one tine lost.', 1.7);
         }
       } else {
+        state.calibration = null;
         state.spawnIn -= dt;
         if (state.spawnIn <= 0) {
           state.part = makePart();
@@ -584,9 +613,13 @@
     ctx.letterSpacing = '1.5px';
     ctx.textAlign = 'center';
     ctx.fillText('CLAMP GATE', gateX, 402);
-    ctx.fillStyle = '#b3cdb3';
+    ctx.fillStyle = state.calibration && state.calibration.inTolerance ? '#d3e67e' : '#b3cdb3';
     ctx.font = '8px "DM Mono", monospace';
-    ctx.fillText(`TOLERANCE ± ${tolerance.toFixed(2)} mm`, gateX, 415);
+    const interval = state.part ? measurePart(state.part) : null;
+    const rangeLabel = interval
+      ? `ACCEPT ${interval.lower.toFixed(2)}–${interval.upper.toFixed(2)} mm`
+      : `TOLERANCE ± ${tolerance.toFixed(2)} mm`;
+    ctx.fillText(rangeLabel, gateX, 415);
 
     const lights = 8;
     for (let i = 0; i < lights; i += 1) {
