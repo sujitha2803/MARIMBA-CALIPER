@@ -96,7 +96,7 @@
       id: 2,
       editionLabel: 'ADVANCED NETWORK',
       editionNumber: '02',
-      name: 'LEVEL 2 · FOUR-NODE NETWORK',
+      name: 'LEVEL 2 · THE CRYSTAL BALANCE AMPHITHEATER',
       canvasName: 'ADVANCED NETWORK',
       bowlName: 'THE UPPER BOWL · 02',
       footName: 'Level 2',
