@@ -17,7 +17,8 @@
     levelProgress: document.querySelector('.level-progress'),
     levelProgressBar: document.getElementById('levelProgressBar'),
     levelProgressText: document.getElementById('levelProgressText'),
-    levelElapsed: document.getElementById('levelElapsed')
+    levelElapsed: document.getElementById('levelElapsed'),
+    levelResult: document.getElementById('levelResult')
   };
   const LOGICAL_WIDTH = canvas.width;
   const LOGICAL_HEIGHT = canvas.height;
@@ -101,6 +102,7 @@
     spawnIn: 0.7,
     message: 'A new tone is waiting in the dark.',
     messageTimer: 0,
+    failureReason: '',
     sparks: [],
     lastNote: -1,
     tutorialHint: true,
@@ -241,6 +243,7 @@
     state.spawnIn = 0.7;
     state.message = '';
     state.messageTimer = 0;
+    state.failureReason = '';
     state.sparks.length = 0;
     state.lastNote = -1;
     state.tutorialHint = true;
@@ -344,6 +347,7 @@
         ui.best.textContent = String(state.best).padStart(4, '0');
       }
       if (state.stage >= stageCount) {
+        clearHeldInputs();
         state.mode = 'complete';
         ui.startLabel.textContent = 'REPLAY LESSON';
         ui.firstHint.classList.add('is-dismissed');
@@ -385,9 +389,16 @@
     const completedStages = Math.min(state.stage, stageCount);
     ui.levelProgressBar.style.width = `${completedStages / stageCount * 100}%`;
     ui.levelProgress.setAttribute('aria-valuenow', String(completedStages));
-    ui.levelProgress.setAttribute('aria-valuetext', `${completedStages} of ${stageCount} tines accepted`);
+    const outcomeText = state.mode === 'complete'
+      ? 'Level complete.'
+      : state.mode === 'failed'
+        ? `Level failed. ${state.failureReason}`
+        : '';
+    ui.levelProgress.setAttribute('aria-valuetext', `${completedStages} of ${stageCount} tines accepted. ${outcomeText}`);
     ui.levelProgressText.textContent = `${completedStages} / ${stageCount} tines accepted`;
     ui.levelElapsed.textContent = formatElapsed(state.elapsed);
+    ui.levelResult.hidden = !outcomeText;
+    ui.levelResult.textContent = outcomeText;
     if (state.tutorialHint && state.mode === 'running' && state.part) {
       const stepLabel = state.total === 0 ? 'FIRST TINE' : 'MATCH NEXT TINE';
       ui.firstHint.textContent = `${stepLabel}  ·  A / D  →  ${state.part.shape.widthMm.toFixed(2)} mm`;
@@ -447,8 +458,11 @@
           state.total += 1;
           state.combo = 0;
           sceneObjects.feeder.state = 'completed';
-          state.spawnIn = 0.7;
-          say('Missed the gate — one tine lost.', 1.7);
+          state.mode = 'failed';
+          state.failureReason = 'The tine passed the gate before it was clamped.';
+          ui.startLabel.textContent = 'RETRY LEVEL';
+          ui.firstHint.classList.add('is-dismissed');
+          clearHeldInputs();
         }
       } else {
         state.calibration = null;
@@ -915,20 +929,35 @@
     roundedRect(266, 128, 668, 112, 7, 'rgba(9, 17, 18, .72)', 'rgba(183, 208, 171, .26)');
     ctx.textAlign = 'center';
     const complete = state.mode === 'complete';
+    const failed = state.mode === 'failed';
     ctx.fillStyle = '#d8e995';
     ctx.font = '10px "DM Mono", monospace';
     ctx.letterSpacing = '2px';
-    ctx.fillText(complete ? 'PERCUSSION AMPHITHEATER  ·  BOTH STAGES CLEAR' : 'PERCUSSION AMPHITHEATER  ·  LESSON 01', W / 2, 158);
+    ctx.fillText(
+      complete
+        ? 'PERCUSSION AMPHITHEATER  ·  BOTH STAGES CLEAR'
+        : failed
+          ? 'PERCUSSION AMPHITHEATER  ·  RETRY AVAILABLE'
+          : 'PERCUSSION AMPHITHEATER  ·  LESSON 01',
+      W / 2,
+      158
+    );
     ctx.fillStyle = '#f1ebd6';
     ctx.font = '500 26px "Playfair Display", Georgia, serif';
     ctx.letterSpacing = '0px';
-    ctx.fillText(complete ? 'The resonance is found' : 'Calibrate the two-node vernier', W / 2, 194);
+    ctx.fillText(
+      complete ? 'The resonance is found' : failed ? 'The tine passed the gate' : 'Calibrate the two-node vernier',
+      W / 2,
+      194
+    );
     ctx.fillStyle = '#c1d0c0';
     ctx.font = '10px "DM Sans", sans-serif';
     ctx.fillText(
       complete
         ? `2 / 2 stages sorted  ·  ${state.score} points  ·  Replay to try again`
-        : 'First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm',
+        : failed
+          ? `${state.failureReason}  Press R or select RETRY LEVEL.`
+          : 'First tine: 3.65 mm  ·  A / D or + / − to tune  ·  clamp within ±0.06 mm',
       W / 2,
       220
     );
@@ -1033,7 +1062,10 @@
     if (event.key === 'ArrowLeft') balance(-1);
     if (event.key === 'ArrowRight') balance(1);
     if (event.key === ' ' || event.key === 'Enter') sortPart();
-    if (event.key === 'r' || event.key === 'R') resetScene();
+    if (event.key === 'r' || event.key === 'R') {
+      event.preventDefault();
+      resetScene();
+    }
   });
   document.addEventListener('keyup', (event) => {
     releaseHeldAdjustment(`keyboard:${event.code}`);
