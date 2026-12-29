@@ -6,9 +6,23 @@
   <meta name="theme-color" content="#111b18">
   <title>G1142 — The Resonance Foundry</title>
   <link rel="stylesheet" href="style.css">
+  <script>
+    window.addEventListener('error', function (event) {
+      var box = document.getElementById('initErrorFallback');
+      if (!box) return;
+      box.hidden = false;
+      box.textContent = 'Game initialization error: ' + (event.message || 'Failed to load game script.');
+    });
+  </script>
   <script src="game.js" defer></script>
 </head>
 <body>
+  <noscript>
+    <div style="margin:16px;padding:14px 18px;border-radius:8px;background:#3a1919;color:#ffd9d9;font-family:system-ui,sans-serif;">
+      JavaScript is required to run MARIMBA CALIPER (G1142). Please enable JavaScript and reload.
+    </div>
+  </noscript>
+  <div id="initErrorFallback" hidden role="alert" style="margin:16px auto;max-width:960px;padding:14px 18px;border-radius:8px;background:#3a1919;color:#ffd9d9;font-family:system-ui,sans-serif;"></div>
   <main class="shell">
     <header class="topbar">
       <a class="brand" href="./" aria-label="G1142 Resonance Foundry home">
